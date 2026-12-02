@@ -1,0 +1,1 @@
+"""TeachMe study assistant."""
