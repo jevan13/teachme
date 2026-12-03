@@ -1,2 +1,5 @@
 openai==3.62.2
 python-dotenv==1.2.4
+PyMuPDF==2.2
+sentence-transformers==6.3.0
+faiss-cpu==1.16.0
