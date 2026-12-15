@@ -1,0 +1,318 @@
+{
+  "a-math": {
+    "name": "Additional Mathematics",
+    "code": "K341",
+    "previous": "4049",
+    "first": 6,
+    "last": 8,
+    "count": 10,
+    "syllabus": "https://isomer-user-content.by.gov.sg/334/7609d80d-5786-44e8-b79f-f70e29925cd5/K341_y27_sy.pdf",
+    "notes_url": "https://thesingaporesyllabus.com/resources/notes/o-level-a-math",
+    "notes": {
+      "quadratic-functions-and-inequalities": [
+        "A1",
+        "A2"
+      ],
+      "surds": [
+        "A3"
+      ],
+      "polynomials-and-partial-fractions": [
+        "A4"
+      ],
+      "binomial-theorem": [
+        "A5"
+      ],
+      "exponential-and-logarithmic-functions": [
+        "A6"
+      ],
+      "trigonometric-identities-and-equations": [
+        "G1"
+      ],
+      "coordinate-geometry-of-circles": [
+        "G2"
+      ],
+      "differentiation": [
+        "C1"
+      ],
+      "applications-of-differentiation": [
+        "C1"
+      ],
+      "integration": [
+        "C1"
+      ]
+    },
+    "chapter_titles": {
+      "A1": "Quadratic functions",
+      "A2": "Equations and inequalities",
+      "A3": "Surds",
+      "A4": "Polynomials and partial fractions",
+      "A5": "Binomial expansions",
+      "A6": "Exponential and logarithmic functions",
+      "G1": "Trigonometric functions, identities and equations",
+      "G2": "Coordinate geometry in two dimensions",
+      "G3": "Proofs in plane geometry",
+      "C1": "Differentiation and integration"
+    }
+  },
+  "e-math": {
+    "name": "Mathematics",
+    "code": "K310",
+    "previous": "4052",
+    "first": 5,
+    "last": 11,
+    "count": 18,
+    "syllabus": "https://isomer-user-content.by.gov.sg/334/332ca9aa-990e-49a7-9394-23e6db5544d4/K310_y27_sy.pdf",
+    "notes_url": "https://thesingaporesyllabus.com/resources/notes/o-level-e-math",
+    "notes": {
+      "indices-and-standard-form": [
+        "N1"
+      ],
+      "algebraic-manipulation": [
+        "N5"
+      ],
+      "functions-and-graphs": [
+        "N6"
+      ],
+      "quadratic-equations": [
+        "N7"
+      ],
+      "simultaneous-equations": [
+        "N7"
+      ],
+      "congruence-and-similarity": [
+        "G2"
+      ],
+      "angle-properties-of-circles": [
+        "G3"
+      ],
+      "trigonometry": [
+        "G4"
+      ],
+      "mensuration": [
+        "G5"
+      ],
+      "coordinate-geometry": [
+        "G6"
+      ],
+      "vectors": [
+        "G7"
+      ],
+      "statistics-and-probability": [
+        "S1",
+        "S2"
+      ]
+    },
+    "chapter_titles": {
+      "N1": "Numbers and their operations",
+      "N2": "Ratio and proportion",
+      "N3": "Percentage",
+      "N4": "Rate and speed",
+      "N5": "Algebraic expressions and formulae",
+      "N6": "Functions and graphs",
+      "N7": "Equations and inequalities",
+      "N8": "Set language and notation",
+      "N9": "Matrices",
+      "G1": "Angles, triangles and polygons",
+      "G2": "Congruence and similarity",
+      "G3": "Properties of circles",
+      "G4": "Pythagoras’ theorem and trigonometry",
+      "G5": "Mensuration",
+      "G6": "Coordinate geometry",
+      "G7": "Vectors in two dimensions",
+      "S1": "Data handling and analysis",
+      "S2": "Probability"
+    }
+  },
+  "physics": {
+    "name": "Physics",
+    "code": "K323",
+    "previous": "6091",
+    "first": 10,
+    "last": 28,
+    "count": 20,
+    "syllabus": "https://isomer-user-content.by.gov.sg/334/93155982-3ccb-48e8-9b2b-c058aa5e291b/K323_y27_sy.pdf",
+    "notes_url": "https://thesingaporesyllabus.com/resources/notes/o-level-physics",
+    "notes": {
+      "kinematics": [
+        "02"
+      ],
+      "dynamics": [
+        "03"
+      ],
+      "turning-effect-of-forces": [
+        "04"
+      ],
+      "pressure": [
+        "05"
+      ],
+      "energy-work-and-power": [
+        "06"
+      ],
+      "thermal-physics": [
+        "07",
+        "08",
+        "09"
+      ],
+      "general-wave-properties": [
+        "10"
+      ],
+      "light": [
+        "12"
+      ],
+      "current-electricity": [
+        "14"
+      ],
+      "electromagnetism": [
+        "18"
+      ]
+    },
+    "chapter_titles": {
+      "01": "Physical Quantities, Units and Measurement",
+      "02": "Kinematics",
+      "03": "Dynamics",
+      "04": "Turning Effects of Forces",
+      "05": "Pressure",
+      "06": "Energy",
+      "07": "Kinetic Particle Model of Matter",
+      "08": "Thermal Processes",
+      "09": "Thermal Properties of Matter",
+      "10": "General Properties of Waves",
+      "11": "Electromagnetic Spectrum",
+      "12": "Light",
+      "13": "Static Electricity",
+      "14": "Current of Electricity",
+      "15": "D.C. Circuits",
+      "16": "Practical Electricity",
+      "17": "Magnetism",
+      "18": "Electromagnetism",
+      "19": "Electromagnetic Induction",
+      "20": "Radioactivity"
+    }
+  },
+  "chemistry": {
+    "name": "Chemistry",
+    "code": "K324",
+    "previous": "6092",
+    "first": 10,
+    "last": 24,
+    "count": 12,
+    "syllabus": "https://isomer-user-content.by.gov.sg/334/db643e6e-c6a2-4da8-9a29-f12b8cbadcc9/K324_y27_sy.pdf",
+    "notes_url": "https://thesingaporesyllabus.com/resources/notes/o-level-chemistry",
+    "notes": {
+      "chemical-bonding": [
+        "03"
+      ],
+      "mole-concept": [
+        "04"
+      ],
+      "acids-and-bases": [
+        "05"
+      ],
+      "salts": [
+        "05"
+      ],
+      "qualitative-analysis": [
+        "06"
+      ],
+      "redox": [
+        "07"
+      ],
+      "electrolysis": [
+        "07"
+      ],
+      "energy-changes": [
+        "09"
+      ],
+      "rate-of-reaction": [
+        "10"
+      ],
+      "organic-chemistry": [
+        "11"
+      ]
+    },
+    "chapter_titles": {
+      "01": "Experimental Chemistry",
+      "02": "The Particulate Nature of Matter",
+      "03": "Chemical Bonding and Structure",
+      "04": "Chemical Calculations",
+      "05": "Acid-Base Chemistry",
+      "06": "Qualitative Analysis",
+      "07": "Redox Chemistry",
+      "08": "Patterns in the Periodic Table",
+      "09": "Chemical Energetics",
+      "10": "Rate of Reactions",
+      "11": "Organic Chemistry",
+      "12": "Maintaining Air Quality"
+    }
+  },
+  "biology": {
+    "name": "Biology",
+    "code": "K325",
+    "previous": "6093",
+    "first": 10,
+    "last": 24,
+    "count": 14,
+    "syllabus": "https://isomer-user-content.by.gov.sg/334/826da7d3-a4c3-4c1b-9f3d-a36007b7a8f6/K325_y27_sy.pdf",
+    "notes_url": "https://thesingaporesyllabus.com/resources/notes/o-level-biology",
+    "notes": {
+      "cell-structure": [
+        "01"
+      ],
+      "movement-of-substances": [
+        "02"
+      ],
+      "biological-molecules-and-enzymes": [
+        "03"
+      ],
+      "human-nutrition": [
+        "04"
+      ],
+      "transport-in-humans": [
+        "05"
+      ],
+      "respiration": [
+        "06"
+      ],
+      "excretion-in-humans": [
+        "07"
+      ],
+      "homeostasis-coordination-response": [
+        "08"
+      ],
+      "infectious-diseases-in-humans": [
+        "09"
+      ],
+      "nutrition-in-plants": [
+        "10"
+      ],
+      "organisms-and-their-environment": [
+        "11"
+      ],
+      "molecular-genetics": [
+        "12"
+      ],
+      "reproduction": [
+        "13"
+      ],
+      "inheritance": [
+        "14"
+      ]
+    },
+    "chapter_titles": {
+      "01": "Cell Structure and Organisation",
+      "02": "Movement of Substances",
+      "03": "Biological Molecules",
+      "04": "Nutrition in Humans",
+      "05": "Transport in Humans",
+      "06": "Respiration in Humans",
+      "07": "Excretion in Humans",
+      "08": "Homeostasis, Co-ordination and Response in Humans",
+      "09": "Infectious Diseases in Humans",
+      "10": "Nutrition and Transport in Flowering Plants",
+      "11": "Organisms and their Environment",
+      "12": "Molecular Genetics",
+      "13": "Reproduction",
+      "14": "Inheritance"
+    }
+  }
+}

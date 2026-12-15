@@ -29,7 +29,6 @@ def ingest_pdf(pdf_path: str | Path) -> list[PDFPage]:
             text = page.get_text(sort=True).strip()
             if text:
                 pages.append({"source": path.name, "page": page_number, "text": text})
-
     return pages
 
 

@@ -13,6 +13,25 @@ DEFAULT_CHUNK_SIZE = 150
 DEFAULT_OVERLAP = 25
 
 
+def chunk_text(
+    text: str, chunk_size: int = DEFAULT_CHUNK_SIZE, overlap: int = DEFAULT_OVERLAP
+) -> list[str]:
+    """Split one passage into overlapping word windows."""
+    if not 0 <= overlap < chunk_size:
+        raise ValueError(
+            "Use a positive chunk size and overlap from 0 to chunk size minus 1."
+        )
+
+    words = text.split()
+    chunks = []
+    for start in range(0, len(words), chunk_size - overlap):
+        end = start + chunk_size
+        chunks.append(" ".join(words[start:end]))
+        if end >= len(words):
+            break
+    return chunks
+
+
 def chunk_pages(
     pages: Iterable[PDFPage],
     chunk_size: int = DEFAULT_CHUNK_SIZE,
@@ -21,27 +40,14 @@ def chunk_pages(
     """Split each page by word count while retaining its citation metadata."""
     if not 0 <= overlap < chunk_size:
         raise ValueError(
-            "Chunk size must be positive and overlap must be smaller and non-negative."
+            "Use a positive chunk size and overlap from 0 to chunk size minus 1."
         )
 
-    chunks: list[PDFPage] = []
-    step = chunk_size - overlap
-
-    for page in pages:
-        words = page["text"].split()
-        for start in range(0, len(words), step):
-            end = start + chunk_size
-            chunks.append(
-                {
-                    "source": page["source"],
-                    "page": page["page"],
-                    "text": " ".join(words[start:end]),
-                }
-            )
-            if end >= len(words):
-                break
-
-    return chunks
+    return [
+        {**page, "text": text}
+        for page in pages
+        for text in chunk_text(page["text"], chunk_size, overlap)
+    ]
 
 
 def main() -> None:

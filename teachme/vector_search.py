@@ -4,6 +4,7 @@ import argparse
 import json
 from collections.abc import Sequence
 from pathlib import Path
+from typing import TypedDict
 
 import faiss
 import numpy as np
@@ -15,7 +16,10 @@ from teachme.pdf_ingestion import PDFPage
 DEFAULT_TOP_K = 3
 
 
-class SearchHit(PDFPage):
+class SearchHit(TypedDict):
+    source: str
+    page: int | None
+    text: str
     score: float
 
 

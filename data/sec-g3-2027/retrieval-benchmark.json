@@ -1,0 +1,247 @@
+[
+  {
+    "id": "amath-surds",
+    "collection": "sec-2027-a-math",
+    "question": "How do I remove the square root from the denominator of a fraction?",
+    "relevant": [
+      {
+        "source": "https://thesingaporesyllabus.com/resources/notes/o-level-a-math#surds",
+        "page": null,
+        "contains": "multiply the top and bottom by the conjugate"
+      },
+      {
+        "source": "https://thesingaporesyllabus.com/resources/notes/o-level-a-math#surds",
+        "page": null,
+        "contains": "Rationalise a denominator by multiplying the top and bottom by the surd"
+      }
+    ]
+  },
+  {
+    "id": "amath-remainder",
+    "collection": "sec-2027-a-math",
+    "question": "What is the shortcut for finding the remainder when dividing a polynomial by x minus a?",
+    "relevant": [
+      {
+        "source": "https://thesingaporesyllabus.com/resources/notes/o-level-a-math#polynomials-and-partial-fractions",
+        "page": null,
+        "contains": "divided by (x - a) leaves remainder f(a)"
+      }
+    ]
+  },
+  {
+    "id": "amath-stationary",
+    "collection": "sec-2027-a-math",
+    "question": "stationary point derivative",
+    "relevant": [
+      {
+        "source": "https://thesingaporesyllabus.com/resources/notes/o-level-a-math#applications-of-differentiation",
+        "page": null,
+        "contains": "Stationary points occur where dy/dx = 0"
+      },
+      {
+        "source": "https://thesingaporesyllabus.com/resources/notes/o-level-a-math#applications-of-differentiation",
+        "page": null,
+        "contains": "Stationary point: dy/dx = 0"
+      }
+    ]
+  },
+  {
+    "id": "emath-reverse-percent",
+    "collection": "sec-2027-e-math",
+    "question": "A sale price is $64 after a 20 percent discount. How can I find the original price?",
+    "relevant": [
+      {
+        "source": "TeachMe starter notes (K310 N3)",
+        "page": null,
+        "contains": "dividing by 0.80 to obtain the original price of $80"
+      }
+    ]
+  },
+  {
+    "id": "emath-semicircle",
+    "collection": "sec-2027-e-math",
+    "question": "What angle does a diameter subtend at a point on the circle?",
+    "relevant": [
+      {
+        "source": "K310_y27_sy.pdf",
+        "page": 9,
+        "contains": "angle in a semicircle is a right angle"
+      },
+      {
+        "source": "https://thesingaporesyllabus.com/resources/notes/o-level-e-math#angle-properties-of-circles",
+        "page": null,
+        "contains": "angle in a semicircle is 90°"
+      },
+      {
+        "source": "https://thesingaporesyllabus.com/resources/notes/o-level-e-math#angle-properties-of-circles",
+        "page": null,
+        "contains": "angle in a semicircle is a right angle"
+      }
+    ]
+  },
+  {
+    "id": "emath-matrices",
+    "collection": "sec-2027-e-math",
+    "question": "matrix multiplication rows columns",
+    "relevant": [
+      {
+        "source": "TeachMe starter notes (K310 N9)",
+        "page": null,
+        "contains": "Multiply each row by each column and add the paired products"
+      },
+      {
+        "source": "TeachMe starter notes (K310 N9)",
+        "page": null,
+        "contains": "the number of columns in A must equal the number of rows in B"
+      }
+    ]
+  },
+  {
+    "id": "physics-graph-area",
+    "collection": "sec-2027-physics",
+    "question": "What does the area between a velocity-time graph and the time axis tell me?",
+    "relevant": [
+      {
+        "source": "K323_y27_sy.pdf",
+        "page": 11,
+        "contains": "area under a velocity-time graph to determine the displacement"
+      },
+      {
+        "source": "https://thesingaporesyllabus.com/resources/notes/o-level-physics#kinematics",
+        "page": null,
+        "contains": "area under a velocity-time graph to find the displacement"
+      }
+    ]
+  },
+  {
+    "id": "physics-parallel",
+    "collection": "sec-2027-physics",
+    "question": "When bulbs are on separate parallel branches, do they get the same voltage?",
+    "relevant": [
+      {
+        "source": "TeachMe starter notes (K323 15)",
+        "page": null,
+        "contains": "the potential difference is the same across each branch"
+      }
+    ]
+  },
+  {
+    "id": "physics-half-life",
+    "collection": "sec-2027-physics",
+    "question": "radioactive decay half-life activity",
+    "relevant": [
+      {
+        "source": "TeachMe starter notes (K323 20)",
+        "page": null,
+        "contains": "the activity of a sample, to halve"
+      },
+      {
+        "source": "TeachMe starter notes (K323 20)",
+        "page": null,
+        "contains": "an activity of 80 counts per second becomes 20 after two half-lives"
+      }
+    ]
+  },
+  {
+    "id": "chem-ionic-bond",
+    "collection": "sec-2027-chemistry",
+    "question": "What force holds the positive and negative ions together in sodium chloride?",
+    "relevant": [
+      {
+        "source": "https://thesingaporesyllabus.com/resources/notes/o-level-chemistry#chemical-bonding",
+        "page": null,
+        "contains": "attraction between oppositely charged ions"
+      },
+      {
+        "source": "https://thesingaporesyllabus.com/resources/notes/o-level-chemistry#chemical-bonding",
+        "page": null,
+        "contains": "attraction between many oppositely charged ions"
+      }
+    ]
+  },
+  {
+    "id": "chem-moles",
+    "collection": "sec-2027-chemistry",
+    "question": "How do I turn a substance's mass in grams into an amount in moles?",
+    "relevant": [
+      {
+        "source": "https://thesingaporesyllabus.com/resources/notes/o-level-chemistry#mole-concept",
+        "page": null,
+        "contains": "Moles = mass ÷ molar mass"
+      },
+      {
+        "source": "https://thesingaporesyllabus.com/resources/notes/o-level-chemistry#mole-concept",
+        "page": null,
+        "contains": "Moles from mass n = mass ÷ Mr"
+      }
+    ]
+  },
+  {
+    "id": "chem-catalyst",
+    "collection": "sec-2027-chemistry",
+    "question": "catalyst activation energy",
+    "relevant": [
+      {
+        "source": "https://thesingaporesyllabus.com/resources/notes/o-level-chemistry#rate-of-reaction",
+        "page": null,
+        "contains": "alternative pathway with a lower activation energy"
+      }
+    ]
+  },
+  {
+    "id": "bio-osmosis",
+    "collection": "sec-2027-biology",
+    "question": "Why can water move into a potato cell across its membrane?",
+    "relevant": [
+      {
+        "source": "https://thesingaporesyllabus.com/resources/notes/o-level-biology#movement-of-substances",
+        "page": null,
+        "contains": "higher to lower water potential through a partially permeable membrane"
+      },
+      {
+        "source": "https://thesingaporesyllabus.com/resources/notes/o-level-biology#movement-of-substances",
+        "page": null,
+        "contains": "higher to lower water potential, across a partially permeable membrane"
+      },
+      {
+        "source": "https://thesingaporesyllabus.com/resources/notes/o-level-biology#movement-of-substances",
+        "page": null,
+        "contains": "the potato cells by osmosis through their partially permeable membranes"
+      },
+      {
+        "source": "https://thesingaporesyllabus.com/resources/notes/o-level-biology#movement-of-substances",
+        "page": null,
+        "contains": "higher to lower water potential across a partially permeable membrane"
+      }
+    ]
+  },
+  {
+    "id": "bio-enzyme",
+    "collection": "sec-2027-biology",
+    "question": "Why does a digestive enzyme lose activity when it gets too hot?",
+    "relevant": [
+      {
+        "source": "https://thesingaporesyllabus.com/resources/notes/o-level-biology#biological-molecules-and-enzymes",
+        "page": null,
+        "contains": "amylase is denatured. Its active site has changed shape"
+      },
+      {
+        "source": "https://thesingaporesyllabus.com/resources/notes/o-level-biology#biological-molecules-and-enzymes",
+        "page": null,
+        "contains": "then falls as the enzyme is denatured"
+      }
+    ]
+  },
+  {
+    "id": "bio-plant-transport",
+    "collection": "sec-2027-biology",
+    "question": "xylem phloem transport water sugars",
+    "relevant": [
+      {
+        "source": "https://thesingaporesyllabus.com/resources/notes/o-level-biology#nutrition-in-plants",
+        "page": null,
+        "contains": "Xylem brings water, phloem carries sugars away"
+      }
+    ]
+  }
+]

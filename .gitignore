@@ -11,7 +11,9 @@ __pycache__/
 !.env.example
 
 # Source PDFs and generated retrieval artifacts
-/data/olevel-physics-6091/*.pdf
 /indexes/
 /embeddings.json
 /teachme-embeddings.json
+/data/sec-g3-2027/*.pdf
+/data/sec-g3-2027/*.html
+/uploads/

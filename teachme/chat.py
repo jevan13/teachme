@@ -2,7 +2,7 @@
 
 import argparse
 import sys
-from pathlib import Path
+from collections import deque
 
 from openai import OpenAI, OpenAIError
 
@@ -12,50 +12,85 @@ from teachme.answer import (
     generate_answer,
     openai_error_message,
 )
-from teachme.prompting import build_prompt
+from teachme.prompting import ConversationTurn, build_retrieved_prompt
+from teachme.query_rewriting import rewrite_query
 from teachme.vector_search import DEFAULT_TOP_K
-from teachme.vector_store import Retriever
+from teachme.vector_store import PassageRetriever, add_retrieval_source, open_retriever
 
 
-def chat(retriever: Retriever, client: OpenAI, model: str, top_k: int) -> None:
-    """Read questions and reuse the index, embedding model, and client."""
-    print("TeachMe ready. Type /exit to quit.")
+HISTORY_TURNS = 5
+
+
+def chat(
+    retriever: PassageRetriever,
+    client: OpenAI,
+    model: str,
+    top_k: int,
+    *,
+    rewrite: bool = False,
+) -> None:
+    """Answer questions using the most recent exchanges in this session."""
+    history: deque[ConversationTurn] = deque(maxlen=HISTORY_TURNS)
+    print("TeachMe ready. Type /clear to reset history or /exit to quit.")
     while True:
         question = input("You: ").strip()
-        if question.lower() == "/exit":
+        command = question.casefold()
+        if command == "/exit":
             return
+        if command == "/clear":
+            history.clear()
+            print("Conversation history cleared.\n")
+            continue
         if not question:
             continue
 
         try:
-            prompt = build_prompt(question, retriever.search(question, top_k))
+            recent_turns = list(history)
+            search_query = (
+                rewrite_query(question, client, model, history=recent_turns)
+                if rewrite or recent_turns
+                else None
+            )
+            prompt = build_retrieved_prompt(
+                retriever, question, top_k, search_query, history=recent_turns
+            )
             answer = generate_answer(prompt, client, model)
         except OpenAIError as error:
             print(openai_error_message(error), file=sys.stderr)
         except (ValueError, RuntimeError) as error:
             print(f"Could not generate an answer: {error}", file=sys.stderr)
         else:
+            history.append({"question": question, "answer": answer})
             print(f"TeachMe: {answer}\n")
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
-        "directory", type=Path, help="Directory containing the saved index"
-    )
+    add_retrieval_source(parser)
     parser.add_argument(
         "--top-k", type=int, default=DEFAULT_TOP_K, help="Maximum number of passages"
     )
     parser.add_argument("--model", default=DEFAULT_MODEL, help="OpenAI model ID")
+    parser.add_argument(
+        "--rewrite", action="store_true", help="Also rewrite the first question after starting or clearing a chat"
+    )
     args = parser.parse_args()
 
     if args.top_k < 1:
         parser.error("--top-k must be at least 1.")
 
     try:
-        retriever = Retriever(args.directory)
+        retriever = open_retriever(
+            args.directory,
+            args.collection,
+            args.chapter,
+            source=args.source,
+            page=args.page,
+            mode=args.mode,
+            rerank=args.rerank,
+        )
         with create_client() as client:
-            chat(retriever, client, args.model, args.top_k)
+            chat(retriever, client, args.model, args.top_k, rewrite=args.rewrite)
     except (EOFError, KeyboardInterrupt):
         print()
     except OpenAIError as error:

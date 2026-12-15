@@ -1,15 +1,41 @@
 """Answer a question using a saved TeachMe index and OpenAI."""
 
 import argparse
-from pathlib import Path
+import json
+from unicodedata import normalize
 
 from dotenv import load_dotenv
 from openai import APIConnectionError, APIStatusError, OpenAI, OpenAIError
+from pydantic import BaseModel
 
 from teachme.prompting import AnswerPrompt, retrieve_prompt
+from teachme.query_rewriting import rewrite_query
 from teachme.vector_search import DEFAULT_TOP_K
+from teachme.vector_store import add_retrieval_source
 
 DEFAULT_MODEL = "gpt-6-luna"
+INSUFFICIENT_EVIDENCE = "The retrieved passages do not provide enough information to answer."
+
+
+class SupportingExcerpt(BaseModel):
+    passage_id: int
+    quote: str
+
+
+class GroundedAnswer(BaseModel):
+    supported: bool
+    answer: str
+    evidence: list[SupportingExcerpt]
+
+
+class AnswerResult(BaseModel):
+    supported: bool
+    answer: str
+    citations: list[str]
+
+
+def abstained_answer() -> AnswerResult:
+    return AnswerResult(supported=False, answer=INSUFFICIENT_EVIDENCE, citations=[])
 
 
 def create_client() -> OpenAI:
@@ -27,32 +53,79 @@ def openai_error_message(error: OpenAIError) -> str:
     return "OpenAI could not complete the operation. Check OPENAI_API_KEY in .env."
 
 
+def generate_answer_result(
+    prompt: AnswerPrompt, client: OpenAI, model: str = DEFAULT_MODEL
+) -> AnswerResult:
+    """Display an answer only when it cites verifiable excerpts from the prompt."""
+    passages = json.loads(prompt["input"])["passages"]
+    if not passages:
+        return abstained_answer()
+
+    response = client.responses.parse(
+        model=model, store=False, text_format=GroundedAnswer, **prompt
+    )
+    result = response.output_parsed
+    if result is None or not result.supported or not result.evidence:
+        return abstained_answer()
+
+    answer = result.answer.strip()
+    if not answer:
+        return abstained_answer()
+
+    citations: dict[str, None] = {}
+    for excerpt in result.evidence:
+        if not 1 <= excerpt.passage_id <= len(passages):
+            return abstained_answer()
+        passage = passages[excerpt.passage_id - 1]
+        quote = " ".join(normalize("NFC", excerpt.quote).split())
+        text = " ".join(normalize("NFC", passage["text"]).split())
+        if not quote or quote not in text:
+            return abstained_answer()
+        citations[passage["citation"]] = None
+
+    return AnswerResult(supported=True, answer=answer, citations=list(citations))
+
+
 def generate_answer(
     prompt: AnswerPrompt, client: OpenAI, model: str = DEFAULT_MODEL
 ) -> str:
-    """Send the grounded prompt to OpenAI and return its answer text."""
-    response = client.responses.create(model=model, store=False, **prompt)
-    answer = response.output_text.strip()
-    if not answer:
-        raise ValueError("OpenAI returned no answer text.")
-    return answer
+    """Format the shared answer result for the terminal."""
+    result = generate_answer_result(prompt, client, model)
+    if result.citations:
+        return f"{result.answer}\n\nSources: {' '.join(result.citations)}"
+    return result.answer
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
-        "directory", type=Path, help="Directory containing the saved index"
-    )
+    add_retrieval_source(parser)
     parser.add_argument("question", help="Student question")
     parser.add_argument(
         "--top-k", type=int, default=DEFAULT_TOP_K, help="Maximum number of passages"
     )
     parser.add_argument("--model", default=DEFAULT_MODEL, help="OpenAI model ID")
+    parser.add_argument(
+        "--rewrite", action="store_true", help="Rewrite the question for retrieval"
+    )
     args = parser.parse_args()
 
     try:
         with create_client() as client:
-            prompt = retrieve_prompt(args.directory, args.question, args.top_k)
+            search_query = (
+                rewrite_query(args.question, client, args.model) if args.rewrite else None
+            )
+            prompt = retrieve_prompt(
+                args.directory,
+                args.question,
+                args.top_k,
+                collection=args.collection,
+                chapter=args.chapter,
+                source=args.source,
+                page=args.page,
+                mode=args.mode,
+                rerank=args.rerank,
+                search_query=search_query,
+            )
             answer = generate_answer(prompt, client, args.model)
     except OpenAIError as error:
         parser.exit(1, f"{openai_error_message(error)}\n")

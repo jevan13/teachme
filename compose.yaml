@@ -1,0 +1,21 @@
+name: teachme-postgres
+
+services:
+  postgres:
+    image: pgvector/pgvector:1.0.0-pg17
+    environment:
+      POSTGRES_DB: teachme
+      POSTGRES_USER: teachme
+      POSTGRES_PASSWORD: ${TEACHME_POSTGRES_PASSWORD:?Set TEACHME_POSTGRES_PASSWORD in .env.postgres}
+    ports:
+      - "127.0.0.1:55432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U teachme -d teachme"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  postgres_data:
