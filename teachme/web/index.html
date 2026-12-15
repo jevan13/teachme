@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TeachMe</title>
+  <link rel="stylesheet" href="/assets/styles.css?v=2">
+  <script src="/assets/app.js?v=2" defer></script>
+</head>
+<body>
+  <header class="site-header">
+    <a class="brand" href="/">
+      <span class="brand-mark" aria-hidden="true">T</span>
+      TeachMe
+    </a>
+    <button id="clear" type="button" class="text-button" hidden>New chat</button>
+  </header>
+
+  <main class="chat">
+    <div id="conversation" class="conversation" role="log" aria-label="Conversation"></div>
+
+    <section class="composer" aria-labelledby="chat-heading">
+      <h1 id="chat-heading">What are you studying?</h1>
+      <form id="ask-form">
+        <div class="input-box">
+          <textarea id="question" name="question" rows="2" maxlength="4000" required
+                    aria-label="Your question" placeholder="Ask a question about your study notes"></textarea>
+          <button id="ask" class="send" type="submit" aria-label="Send question" disabled>
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                 stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 19V5m-6 6 6-6 6 6"/>
+            </svg>
+          </button>
+        </div>
+
+        <div class="controls">
+          <label>
+            <span>Subject</span>
+            <select id="collection" disabled><option value="">All subjects</option></select>
+          </label>
+          <label>
+            <span>Chapter</span>
+            <select id="chapter" disabled><option value="">All chapters</option></select>
+          </label>
+          <input id="pdf" name="file" type="file" accept="application/pdf,.pdf" hidden>
+          <button id="upload" class="upload" type="button" title="Save a PDF for later use, up to 20 MB">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                 stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 16V4m-4 4 4-4 4 4M5 15v4a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-4"/>
+            </svg>
+            Upload PDF
+          </button>
+        </div>
+        <p id="ask-status" class="status" role="status"></p>
+        <p id="upload-status" class="status" role="status"></p>
+      </form>
+    </section>
+  </main>
+</body>
+</html>

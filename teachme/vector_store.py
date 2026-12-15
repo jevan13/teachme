@@ -4,7 +4,7 @@ import argparse
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from typing import TypedDict
+from typing import Protocol, TypedDict
 
 import faiss
 from sentence_transformers import SentenceTransformer
@@ -12,6 +12,9 @@ from sentence_transformers import SentenceTransformer
 from teachme.embeddings import EmbeddedChunk, read_embeddings
 from teachme.pdf_ingestion import PDFPage
 from teachme.vector_search import DEFAULT_TOP_K, SearchHit, build_index, search_index
+
+SEARCH_MODES = ("semantic", "keyword", "hybrid")
+DEFAULT_SEARCH_MODE = "semantic"
 
 
 class IndexMetadata(TypedDict):
@@ -69,9 +72,85 @@ class Retriever:
         self.chunks = metadata["chunks"]
         self.model = SentenceTransformer(metadata["model"])
 
-    def search(self, question: str, top_k: int = DEFAULT_TOP_K) -> list[SearchHit]:
+    def search(
+        self,
+        question: str,
+        top_k: int = DEFAULT_TOP_K,
+        *,
+        search_query: str | None = None,
+    ) -> list[SearchHit]:
         """Return the highest-scoring passages and their citations."""
-        return search_index(self.index, self.chunks, question, self.model, top_k)
+        return search_index(
+            self.index, self.chunks, search_query or question, self.model, top_k
+        )
+
+
+class PassageRetriever(Protocol):
+    def search(
+        self,
+        question: str,
+        top_k: int = DEFAULT_TOP_K,
+        *,
+        search_query: str | None = None,
+    ) -> list[SearchHit]: ...
+
+
+def add_retrieval_source(parser: argparse.ArgumentParser) -> None:
+    sources = parser.add_mutually_exclusive_group(required=True)
+    sources.add_argument(
+        "directory", nargs="?", type=Path, help="Saved FAISS index directory"
+    )
+    sources.add_argument("--collection", help="PostgreSQL collection name")
+    add_search_options(parser)
+
+
+def add_search_options(parser: argparse.ArgumentParser) -> None:
+    """Add the search mode and metadata options for PostgreSQL retrieval."""
+    parser.add_argument(
+        "--mode",
+        choices=SEARCH_MODES,
+        default=DEFAULT_SEARCH_MODE,
+        help="Retrieval mode (default: semantic)",
+    )
+    parser.add_argument(
+        "--rerank",
+        action="store_true",
+        help="Rerank PostgreSQL results with a cross-encoder",
+    )
+    parser.add_argument("--chapter", help="Exact chapter code")
+    parser.add_argument("--source", help="Exact source filename or URL")
+    parser.add_argument("--page", type=int, help="PDF page number, starting at 1")
+
+
+def open_retriever(
+    directory: Path | None,
+    collection: str | None,
+    chapter: str | None = None,
+    *,
+    source: str | None = None,
+    page: int | None = None,
+    mode: str = DEFAULT_SEARCH_MODE,
+    rerank: bool = False,
+) -> PassageRetriever:
+    if collection is not None and directory is None:
+        from teachme.postgres_store import PostgresRetriever
+
+        return PostgresRetriever(
+            collection, chapter, source=source, page=page, mode=mode, rerank=rerank
+        )
+    if directory is not None and collection is None:
+        if any(value is not None for value in (chapter, source, page)):
+            raise ValueError("Metadata filters require a PostgreSQL --collection.")
+        if mode != DEFAULT_SEARCH_MODE:
+            raise ValueError(
+                "Keyword and hybrid searches require a PostgreSQL --collection."
+            )
+        if rerank:
+            raise ValueError("--rerank requires a PostgreSQL --collection.")
+        return Retriever(directory)
+    raise ValueError(
+        "Provide either a saved index directory or a PostgreSQL collection."
+    )
 
 
 def main() -> None:
