@@ -4,6 +4,7 @@ const askForm = document.querySelector("#ask-form");
 const collectionSelect = document.querySelector("#collection");
 const chapterSelect = document.querySelector("#chapter");
 const questionInput = document.querySelector("#question");
+const defaultPlaceholder = questionInput.placeholder;
 const fileInput = document.querySelector("#pdf");
 const askButton = document.querySelector("#ask");
 const uploadButton = document.querySelector("#upload");
@@ -13,53 +14,42 @@ const uploadStatus = document.querySelector("#upload-status");
 const conversation = document.querySelector("#conversation");
 
 let collections = [];
-let history = [];
+const conversationKey = "teachme.activeConversation";
+let conversationId = savedConversationId();
+let pendingMessage = null;
+let awaitingQuizTopic = false;
+let loading = true;
+let restoreFailed = false;
 let asking = false;
 let uploading = false;
 
-async function request(path, options) {
-  const response = await fetch(path, options);
-  const data = await response.json();
-  if (!response.ok) {
-    throw new Error(typeof data.detail === "string" ? data.detail : "Check the request and try again.");
+function savedConversationId() {
+  try {
+    return localStorage.getItem(conversationKey);
+  } catch {
+    return null;
   }
-  return data;
 }
 
-function status(element, message, error = false) {
-  element.textContent = message;
-  element.toggleAttribute("data-error", error);
+function rememberConversation(id) {
+  conversationId = id;
+  try {
+    if (id) localStorage.setItem(conversationKey, id);
+    else localStorage.removeItem(conversationKey);
+  } catch {
+    // The current chat remains available in this tab.
+  }
 }
 
 function controlState() {
   const selected = collections.find((item) => item.id === collectionSelect.value);
   collectionSelect.disabled = asking || collections.length === 0;
   chapterSelect.disabled = asking || !selected?.chapters.length;
-  askButton.disabled = asking || collections.length === 0 || !questionInput.value.trim();
+  askButton.disabled = loading || asking || restoreFailed || collections.length === 0 || !questionInput.value.trim();
+  questionInput.placeholder = awaitingQuizTopic ? "Enter a test topic" : defaultPlaceholder;
   uploadButton.disabled = uploading;
-  clearButton.hidden = conversation.childElementCount === 0;
-  clearButton.disabled = asking;
-}
-
-function addSource(parent, label) {
-  const content = label.startsWith("[") && label.endsWith("]") ? label.slice(1, -1) : label;
-  let link;
-  try {
-    const url = new URL(content);
-    if (url.protocol === "https:" || url.protocol === "http:") {
-      link = document.createElement("a");
-      link.href = url.href;
-      const slug = url.hash.slice(1) || url.pathname.split("/").filter(Boolean).pop();
-      link.textContent = slug ? slug.replace(/-/g, " ") : url.hostname;
-      link.className = "source-link";
-      link.title = url.href;
-      link.target = "_blank";
-      link.rel = "noopener noreferrer";
-    }
-  } catch {
-    // PDF citations are displayed as plain labels.
-  }
-  parent.append(link ?? document.createTextNode(content));
+  clearButton.hidden = !conversationId;
+  clearButton.disabled = loading || asking;
 }
 
 function showChapters() {
@@ -74,7 +64,11 @@ function showChapters() {
 }
 
 function clearConversation() {
-  history = [];
+  rememberConversation(null);
+  pendingMessage = null;
+  awaitingQuizTopic = false;
+  restoreFailed = false;
+  questionInput.value = "";
   conversation.replaceChildren();
   status(askStatus, "");
   controlState();
@@ -116,13 +110,41 @@ function showAnswer(question, result) {
   conversation.scrollTop = conversation.scrollHeight;
 }
 
-collectionSelect.addEventListener("change", () => {
-  history = [];
-  showChapters();
-});
-chapterSelect.addEventListener("change", () => {
-  history = [];
-});
+function showExchange(message, result) {
+  awaitingQuizTopic = result.reason === "quiz_topic";
+  if (result.exam_workspace) {
+    showAnswer(message.question, { answer: "Exam setup opened in the Exams tab.", citations: [] });
+  } else if (result.clarification) {
+    showAnswer(message.question, { answer: result.clarification, citations: [] });
+  } else if (result.quiz_id) {
+    showAnswer(message.question, {
+      answer: result.question + "\n\nAvailable marks: " + result.max_marks,
+      citations: [],
+    });
+  } else {
+    showAnswer(message.question, result);
+  }
+}
+
+async function restoreConversation() {
+  if (!conversationId) return;
+  const saved = await request("/conversations/" + encodeURIComponent(conversationId));
+  for (const { message, result } of saved.turns) showExchange(message, result);
+  pendingMessage = saved.pending;
+  const latestMessage = pendingMessage || saved.turns.at(-1)?.message;
+  if (latestMessage) {
+    const { collection, chapter } = latestMessage;
+    if (collections.some(item => item.id === collection)) collectionSelect.value = collection;
+    showChapters();
+    if ([...chapterSelect.options].some(option => option.value === chapter)) chapterSelect.value = chapter;
+  }
+  if (pendingMessage) {
+    questionInput.value = pendingMessage.question;
+    status(askStatus, "A reply was interrupted. Send the saved message to resume it, or enter a new question.");
+  }
+}
+
+collectionSelect.addEventListener("change", showChapters);
 clearButton.addEventListener("click", () => {
   clearConversation();
   questionInput.focus();
@@ -142,22 +164,32 @@ askForm.addEventListener("submit", async (event) => {
   asking = true;
   controlState();
   questionInput.disabled = true;
-  status(askStatus, "Searching the notes...");
+  const collection = collectionSelect.value || null;
+  const chapter = chapterSelect.value || null;
+  status(askStatus, "Reading your request...");
   try {
-    const result = await request("/ask", {
+    if (!conversationId) {
+      const created = await request("/conversations", { method: "POST" });
+      rememberConversation(created.id);
+    }
+    if (question !== pendingMessage?.question || collection !== pendingMessage.collection
+      || chapter !== pendingMessage.chapter) {
+      pendingMessage = { id: crypto.randomUUID(), question, collection, chapter };
+    }
+    const { message, result } = await request("/conversations/" + encodeURIComponent(conversationId) + "/turns", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        question,
-        collection: collectionSelect.value || null,
-        chapter: chapterSelect.value || null,
-        history,
-      }),
+      body: JSON.stringify(pendingMessage),
     });
-    showAnswer(question, result);
-    history = [...history, { question, answer: result.answer.slice(0, 16000) }].slice(-5);
+    pendingMessage = null;
+    showExchange(message, result);
     questionInput.value = "";
     status(askStatus, "");
+    if (result.exam_workspace) {
+      const params = new URLSearchParams({ paper: String(result.paper) });
+      if (result.subject) params.set("subject", result.subject);
+      window.location.assign("/exams?" + params);
+    }
   } catch (error) {
     status(askStatus, error.message, true);
   } finally {
@@ -189,6 +221,21 @@ fileInput.addEventListener("change", async () => {
   }
 });
 
-loadCollections().catch((error) => {
-  status(askStatus, error.message, true);
-});
+async function initializeChat() {
+  await loadCollections().catch(error => status(askStatus, error.message, true));
+  try {
+    await restoreConversation();
+  } catch (error) {
+    if (error.status === 404) {
+      rememberConversation(null);
+    } else {
+      restoreFailed = true;
+      status(askStatus, "Could not reopen this chat. Reload to try again, or start a new chat.", true);
+    }
+  } finally {
+    loading = false;
+    controlState();
+  }
+}
+
+initializeChat();

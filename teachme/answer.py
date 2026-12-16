@@ -2,13 +2,14 @@
 
 import argparse
 import json
+from collections.abc import Sequence
 from unicodedata import normalize
 
 from dotenv import load_dotenv
 from openai import APIConnectionError, APIStatusError, OpenAI, OpenAIError
 from pydantic import BaseModel
 
-from teachme.prompting import AnswerPrompt, retrieve_prompt
+from teachme.prompting import AnswerPrompt, PromptPassage, retrieve_prompt
 from teachme.query_rewriting import rewrite_query
 from teachme.vector_search import DEFAULT_TOP_K
 from teachme.vector_store import add_retrieval_source
@@ -72,18 +73,30 @@ def generate_answer_result(
     if not answer:
         return abstained_answer()
 
-    citations: dict[str, None] = {}
-    for excerpt in result.evidence:
-        if not 1 <= excerpt.passage_id <= len(passages):
-            return abstained_answer()
-        passage = passages[excerpt.passage_id - 1]
-        quote = " ".join(normalize("NFC", excerpt.quote).split())
-        text = " ".join(normalize("NFC", passage["text"]).split())
-        if not quote or quote not in text:
-            return abstained_answer()
-        citations[passage["citation"]] = None
+    citations = verify_citations(passages, result.evidence)
+    if not citations:
+        return abstained_answer()
+    return AnswerResult(supported=True, answer=answer, citations=citations)
 
-    return AnswerResult(supported=True, answer=answer, citations=list(citations))
+
+def normalized_excerpt(text: str) -> str:
+    return " ".join(normalize("NFC", text).split())
+
+
+def verify_citations(
+    passages: Sequence[PromptPassage], evidence: Sequence[SupportingExcerpt]
+) -> list[str]:
+    """Return citations only when every supplied quote appears in its named passage."""
+    citations: dict[str, None] = {}
+    for excerpt in evidence:
+        if not 1 <= excerpt.passage_id <= len(passages):
+            return []
+        passage = passages[excerpt.passage_id - 1]
+        quote = normalized_excerpt(excerpt.quote)
+        if not quote or quote not in normalized_excerpt(passage["text"]):
+            return []
+        citations[passage["citation"]] = None
+    return list(citations)
 
 
 def generate_answer(

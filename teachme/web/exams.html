@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Exams | TeachMe</title>
+  <link rel="stylesheet" href="/assets/styles.css?v=8">
+  <script src="/assets/common.js?v=2" defer></script>
+  <script src="/assets/exams.js?v=2" defer></script>
+</head>
+<body>
+  <header class="site-header">
+    <a class="brand" href="/"><span class="brand-mark" aria-hidden="true">T</span>TeachMe</a>
+    <nav class="site-nav" aria-label="Main">
+      <a href="/">Chat</a>
+      <a href="/exams" aria-current="page">Exams</a>
+    </nav>
+  </header>
+  <main class="exam-page">
+    <section id="exam-setup" aria-labelledby="setup-title">
+      <h1 id="setup-title">Practice exams</h1>
+      <p class="exam-intro">Choose a subject and paper to start an SEC G3 practice exam.</p>
+      <form id="generate-exam">
+        <div class="exam-settings">
+          <div class="exam-setting">
+            <label for="exam-subject">Subject</label>
+            <select id="exam-subject" name="subject" required>
+              <option value="" selected disabled>Choose a subject</option>
+              <option value="physics">Physics</option>
+              <option value="chemistry">Chemistry</option>
+              <option value="biology">Biology</option>
+              <option value="e-math">Mathematics</option>
+              <option value="a-math">Additional Mathematics</option>
+            </select>
+          </div>
+          <div class="exam-setting">
+            <label for="exam-paper">Paper</label>
+            <select id="exam-paper" name="paper" aria-describedby="paper-description">
+              <option value="1">Paper 1</option>
+              <option value="2">Paper 2</option>
+            </select>
+          </div>
+        </div>
+        <p id="paper-description" class="exam-meta" aria-live="polite"></p>
+        <div class="exam-start-actions">
+          <button id="generate-paper" class="exam-primary" type="submit">Generate paper</button>
+          <a id="resume-paper" href="/exams" hidden>Resume last paper</a>
+        </div>
+      </form>
+      <p id="exam-status" class="status" role="status"></p>
+    </section>
+    <div id="exam-workspace"></div>
+  </main>
+</body>
+</html>
+

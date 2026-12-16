@@ -88,10 +88,10 @@ class ChapterPassage(TypedDict):
 
 
 @contextmanager
-def database() -> Iterator[psycopg.Connection]:
+def database(*, autocommit: bool = False) -> Iterator[psycopg.Connection]:
     """Open a transaction against a configured or local database."""
     url = os.environ.get("TEACHME_DATABASE_URL")
-    options = {"connect_timeout": 5}
+    options = {"connect_timeout": 5, "autocommit": autocommit}
     if not url:
         password = os.environ.get("TEACHME_POSTGRES_PASSWORD") or dotenv_values(
             ".env.postgres"
@@ -118,7 +118,7 @@ def database() -> Iterator[psycopg.Connection]:
 
 
 def initialize() -> None:
-    """Enable pgvector and create the collection and passage tables."""
+    """Enable pgvector and initialize TeachMe application and checkpoint tables."""
     with database() as connection:
         connection.execute("CREATE EXTENSION IF NOT EXISTS vector")
         connection.execute("""
@@ -151,6 +151,54 @@ def initialize() -> None:
             CREATE INDEX IF NOT EXISTS teachme_chunks_text_search_idx
             ON teachme_chunks USING gin (to_tsvector('english', text))
         """)
+        connection.execute("""
+            CREATE TABLE IF NOT EXISTS teachme_quizzes (
+                id uuid PRIMARY KEY,
+                quiz jsonb NOT NULL,
+                submission text,
+                result jsonb,
+                CHECK ((submission IS NULL) = (result IS NULL))
+            )
+        """)
+        connection.execute("""
+            CREATE TABLE IF NOT EXISTS teachme_exams (
+                id uuid PRIMARY KEY,
+                exam jsonb NOT NULL,
+                answers jsonb,
+                grade jsonb,
+                CHECK ((answers IS NULL) = (grade IS NULL))
+            )
+        """)
+        connection.execute("""
+            CREATE TABLE IF NOT EXISTS teachme_conversations (
+                id uuid PRIMARY KEY
+            )
+        """)
+        connection.execute("""
+            CREATE TABLE IF NOT EXISTS teachme_conversation_turns (
+                position bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+                conversation_id uuid NOT NULL REFERENCES teachme_conversations (id) ON DELETE CASCADE,
+                id uuid NOT NULL,
+                message jsonb NOT NULL,
+                result jsonb,
+                abandoned boolean NOT NULL DEFAULT false,
+                UNIQUE (conversation_id, id)
+            )
+        """)
+        connection.execute("""
+            CREATE INDEX IF NOT EXISTS teachme_conversation_turn_order
+            ON teachme_conversation_turns (conversation_id, position)
+        """)
+        connection.execute("""
+            CREATE UNIQUE INDEX IF NOT EXISTS teachme_conversation_pending_turn
+            ON teachme_conversation_turns (conversation_id)
+            WHERE result IS NULL AND NOT abandoned
+        """)
+
+    from teachme.checkpointing import checkpoint_saver
+
+    with checkpoint_saver() as saver:
+        saver.setup()
 
 
 def import_collection(
