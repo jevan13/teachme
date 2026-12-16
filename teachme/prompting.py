@@ -39,6 +39,12 @@ class ConversationTurn(TypedDict):
     answer: str
 
 
+class PromptPassage(TypedDict):
+    passage_id: int
+    citation: str
+    text: str
+
+
 class AnswerPrompt(TypedDict):
     instructions: str
     input: str
@@ -57,24 +63,29 @@ def build_prompt(
 
     context: dict[str, object] = {
         "question": question,
-        "passages": [
-            {
-                "passage_id": passage_id,
-                "citation": (
-                    f"[{passage['source']}, p. {passage['page']}]"
-                    if passage["page"] is not None
-                    else f"[{passage['source']}]"
-                ),
-                "text": passage["text"],
-            }
-            for passage_id, passage in enumerate(passages, start=1)
-        ],
+        "passages": format_passages(passages),
     }
     instructions = INSTRUCTIONS
     if history:
         context["history"] = list(history)
         instructions += HISTORY_INSTRUCTIONS
     return {"instructions": instructions, "input": json.dumps(context, indent=2)}
+
+
+def format_passages(passages: Sequence[PDFPage | SearchHit]) -> list[PromptPassage]:
+    """Attach stable passage IDs and citations to retrieved evidence."""
+    return [
+        {
+            "passage_id": number,
+            "citation": (
+                f"[{passage['source']}, p. {passage['page']}]"
+                if passage["page"] is not None
+                else f"[{passage['source']}]"
+            ),
+            "text": passage["text"],
+        }
+        for number, passage in enumerate(passages, start=1)
+    ]
 
 
 def build_retrieved_prompt(
@@ -86,6 +97,19 @@ def build_retrieved_prompt(
     history: Sequence[ConversationTurn] = (),
 ) -> AnswerPrompt:
     """Retrieve evidence while preserving the original question in the answer prompt."""
+    passages = retrieve_passages(retriever, question, top_k, search_query, history=history)
+    return build_prompt(question, passages, history=history)
+
+
+def retrieve_passages(
+    retriever: PassageRetriever,
+    question: str,
+    top_k: int,
+    search_query: str | None = None,
+    *,
+    history: Sequence[ConversationTurn] = (),
+) -> list[SearchHit]:
+    """Try the rewritten query, falling back to the original question if needed."""
     if search_query and search_query != question:
         if history:
             # A standalone follow-up gives both retrieval stages the missing context.
@@ -93,8 +117,8 @@ def build_retrieved_prompt(
         else:
             passages = retriever.search(question, top_k, search_query=search_query)
         if passages:
-            return build_prompt(question, passages, history=history)
-    return build_prompt(question, retriever.search(question, top_k), history=history)
+            return passages
+    return retriever.search(question, top_k)
 
 
 def retrieve_prompt(

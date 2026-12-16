@@ -1,0 +1,73 @@
+# TeachMe agent test results
+
+The full suite used the local PostgreSQL service for persistence tests and controlled model replies for AI-dependent paths. No live OpenAI calls were made. Persistence tests delete the conversation, quiz, and checkpoint records they create.
+
+## Summary
+
+| Test group | Passed |
+| --- | ---: |
+| Individual agent | 8 |
+| LangGraph workflow | 7 |
+| FastAPI + PostgreSQL | 3 |
+| Existing regression suite | 23 |
+| **Total** | **41** |
+
+## Reproduce
+
+Start the local PostgreSQL service and initialize the TeachMe schema before running these commands from the repository root.
+
+```powershell
+$env:TEACHME_TEST_POSTGRES = "1"
+.\.venv\Scripts\python.exe -m unittest discover -s tests -v
+```
+
+## Test output
+
+```text
+test_checkpoint_recovers_a_saved_quiz_after_interruption_without_duplication (test_agent_persistence.AgentPersistenceTests.test_checkpoint_recovers_a_saved_quiz_after_interruption_without_duplication) ... ok
+test_nested_tutor_resume_reuses_rewrite_and_retrieval_with_saved_history (test_agent_persistence.AgentPersistenceTests.test_nested_tutor_resume_reuses_rewrite_and_retrieval_with_saved_history) ... ok
+test_persisted_quiz_topic_hint_and_mark_cross_real_api_requests (test_agent_persistence.AgentPersistenceTests.test_persisted_quiz_topic_hint_and_mark_cross_real_api_requests) ... ok
+test_exam_setup_route_preserves_subject_and_paper_without_generation (test_agents.AgentWorkflowTests.test_exam_setup_route_preserves_subject_and_paper_without_generation) ... ok
+test_supervisor_examiner_verifier_and_marker_share_the_correct_state (test_agents.AgentWorkflowTests.test_supervisor_examiner_verifier_and_marker_share_the_correct_state) ... ok
+test_tutor_abstains_before_model_call_when_retrieval_is_empty (test_agents.AgentWorkflowTests.test_tutor_abstains_before_model_call_when_retrieval_is_empty) ... ok
+test_tutor_abstains_when_the_proposed_citation_is_invented (test_agents.AgentWorkflowTests.test_tutor_abstains_when_the_proposed_citation_is_invented) ... ok
+test_tutor_rewrites_a_follow_up_and_returns_a_verified_page_citation (test_agents.AgentWorkflowTests.test_tutor_rewrites_a_follow_up_and_returns_a_verified_page_citation) ... ok
+test_two_quiz_rejections_stop_the_loop_without_saving (test_agents.AgentWorkflowTests.test_two_quiz_rejections_stop_the_loop_without_saving) ... ok
+test_verifier_rejection_stops_marking_without_saving_a_grade (test_agents.AgentWorkflowTests.test_verifier_rejection_stops_marking_without_saving_a_grade) ... ok
+test_examiner_fails_clearly_when_no_notes_match (test_agents.IndividualAgentTests.test_examiner_fails_clearly_when_no_notes_match) ... ok
+test_examiner_passes_sources_and_retry_feedback_to_the_model (test_agents.IndividualAgentTests.test_examiner_passes_sources_and_retry_feedback_to_the_model) ... ok
+test_mark_verifier_rejects_missing_awards_overmarks_or_invented_quotes (test_agents.IndividualAgentTests.test_mark_verifier_rejects_missing_awards_overmarks_or_invented_quotes) ... ok
+test_marker_sends_the_saved_rubric_and_student_answer (test_agents.IndividualAgentTests.test_marker_sends_the_saved_rubric_and_student_answer) ... ok
+test_quiz_verifier_rejects_false_evidence_or_an_invalid_rubric (test_agents.IndividualAgentTests.test_quiz_verifier_rejects_false_evidence_or_an_invalid_rubric) ... ok
+test_supervisor_dispatches_each_action (test_agents.IndividualAgentTests.test_supervisor_dispatches_each_action) ... ok
+test_supervisor_routes_a_follow_up_using_history (test_agents.IndividualAgentTests.test_supervisor_routes_a_follow_up_using_history) ... ok
+test_tutor_passes_the_quiz_question_to_hint_generation (test_agents.IndividualAgentTests.test_tutor_passes_the_quiz_question_to_hint_generation) ... ok
+test_resumed_turn_reuses_completed_node_and_completed_result (test_checkpointing.CheckpointTests.test_resumed_turn_reuses_completed_node_and_completed_result) ... ok
+test_exam_command_clarifies_subject_and_remembers_paper (test_exam_formats.ExamFormatTests.test_exam_command_clarifies_subject_and_remembers_paper) ... ok
+test_mathematics_formats (test_exam_formats.ExamFormatTests.test_mathematics_formats) ... ok
+test_paper_validation_rejects_incorrect_rubric_weights (test_exam_formats.ExamFormatTests.test_paper_validation_rejects_incorrect_rubric_weights) ... ok
+test_science_formats_and_choice (test_exam_formats.ExamFormatTests.test_science_formats_and_choice) ... ok
+test_all_whole_subject_papers_generate_and_mark_without_a_model (test_local_exams.LocalExamTests.test_all_whole_subject_papers_generate_and_mark_without_a_model) ... ok
+test_e_math_application_and_science_data_keep_their_slots (test_local_exams.LocalExamTests.test_e_math_application_and_science_data_keep_their_slots) ... ok
+test_local_rubrics_accept_equivalents_and_reject_unsupported_input (test_local_exams.LocalExamTests.test_local_rubrics_accept_equivalents_and_reject_unsupported_input) ... ok
+test_mcq_parameter_combinations_have_four_distinct_options (test_local_exams.LocalExamTests.test_mcq_parameter_combinations_have_four_distinct_options) ... ok
+test_chat_opens_exam_setup_with_prefilled_choices (test_physics_exam_bank.PhysicsExamBankTests.test_chat_opens_exam_setup_with_prefilled_choices) ... ok
+test_every_template_combination_has_four_distinct_options (test_physics_exam_bank.PhysicsExamBankTests.test_every_template_combination_has_four_distinct_options) ... ok
+test_variants_preserve_marks_and_shuffle_options (test_physics_exam_bank.PhysicsExamBankTests.test_variants_preserve_marks_and_shuffle_options) ... ok
+test_whole_subject_physics_paper_is_saved_without_openai (test_physics_exam_bank.PhysicsExamBankTests.test_whole_subject_physics_paper_is_saved_without_openai) ... ok
+test_clear_intents_are_classified_locally (test_study_routing.AutoStudyRoutingTests.test_clear_intents_are_classified_locally) ... ok
+test_contextual_quiz_passes_history_to_classifier (test_study_routing.AutoStudyRoutingTests.test_contextual_quiz_passes_history_to_classifier) ... ok
+test_hint_requires_a_quiz_and_uses_hint_only_for_general_tutor (test_study_routing.AutoStudyRoutingTests.test_hint_requires_a_quiz_and_uses_hint_only_for_general_tutor) ... ok
+test_missing_quiz_topic_is_clarified_without_a_model (test_study_routing.AutoStudyRoutingTests.test_missing_quiz_topic_is_clarified_without_a_model) ... ok
+test_ordinary_ask_does_not_use_active_quiz_as_hint_context (test_study_routing.AutoStudyRoutingTests.test_ordinary_ask_does_not_use_active_quiz_as_hint_context) ... ok
+test_topic_reply_uses_current_filters_and_generates_quiz (test_study_routing.AutoStudyRoutingTests.test_topic_reply_uses_current_filters_and_generates_quiz) ... ok
+test_exact_topic_uses_formula_from_selected_chapter (test_velocity_practice.AverageVelocityQuizTests.test_exact_topic_uses_formula_from_selected_chapter) ... ok
+test_formula_question_and_quiz_hint_reuse_verified_evidence (test_velocity_practice.AverageVelocityQuizTests.test_formula_question_and_quiz_hint_reuse_verified_evidence) ... ok
+test_short_submissions_are_marked_without_a_model (test_velocity_practice.AverageVelocityQuizTests.test_short_submissions_are_marked_without_a_model) ... ok
+test_speed_formula_does_not_ground_velocity (test_velocity_practice.AverageVelocityQuizTests.test_speed_formula_does_not_ground_velocity) ... ok
+
+----------------------------------------------------------------------
+Ran 41 tests in 2.581s
+
+OK
+```

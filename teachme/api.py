@@ -1,32 +1,45 @@
 """Local HTTP API and browser interface for TeachMe."""
 
-import json
 import logging
-from contextlib import ExitStack
+from collections.abc import Callable
 from pathlib import Path
-from typing import Annotated, Literal
+from typing import Annotated, TypeVar, cast
+from uuid import UUID
 
-from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi import Body, FastAPI, File, HTTPException, Response, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
-from openai import OpenAIError
-from pydantic import BaseModel, Field, StringConstraints
+from openai import APIStatusError, OpenAIError
+from pydantic import BaseModel, Field
 
-from teachme.answer import (
-    DEFAULT_MODEL,
-    AnswerResult,
-    abstained_answer,
-    create_client,
-    generate_answer_result,
-    openai_error_message,
+from teachme.answer import AnswerResult, openai_error_message
+from teachme.conversations import (
+    Conversation,
+    ConversationConflict,
+    ConversationMessage,
+    ConversationNotFound,
+    ConversationTurn,
+    create_conversation,
+    load_conversation,
+    submit_turn,
 )
-from teachme.postgres_store import PostgresRetriever, database
-from teachme.prompting import ConversationTurn, build_retrieved_prompt
-from teachme.query_rewriting import rewrite_query
-from teachme.uploads import PROJECT_ROOT, UploadResult, upload_document
+from teachme.exam_formats import SUBJECT_PATTERNS, curriculum, paper_plan
+from teachme.exam_models import ExamGrade, ExamPaper, ExamSelection, ExamSession, ExamSubmission
+from teachme.exam_papers import (
+    ExamAlreadyMarked,
+    ExamNotFound,
+    ExamVerificationError,
+    generate_paper,
+    mark_exam,
+    resume_exam,
+)
+from teachme.postgres_store import database
+from teachme.quiz_store import QuizAlreadyMarked, QuizNotFound
+from teachme.study_models import QuestionRequest, StudyRequest, StudyResult, TutorRequest
+from teachme.study_workflow import StudyVerificationError, model_step, run_study
+from teachme.uploads import UploadResult, upload_document
 
 WEB_DIRECTORY = Path(__file__).with_name("web")
-CURRICULUM = PROJECT_ROOT / "data" / "sec-g3-2027" / "curriculum.json"
 logger = logging.getLogger(__name__)
 
 COLLECTION_LABELS = {
@@ -36,25 +49,6 @@ COLLECTION_LABELS = {
     "sec-2027-chemistry": "G3 Chemistry",
     "sec-2027-biology": "G3 Biology",
 }
-
-NonemptyText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
-QuestionText = Annotated[NonemptyText, Field(max_length=4000)]
-
-
-class HistoryEntry(BaseModel):
-    question: QuestionText
-    answer: Annotated[NonemptyText, Field(max_length=16000)]
-
-
-class QuestionRequest(BaseModel):
-    collection: Annotated[NonemptyText, Field(max_length=240)] | None = None
-    question: QuestionText
-    chapter: Annotated[NonemptyText, Field(max_length=80)] | None = None
-    mode: Literal["semantic", "keyword", "hybrid"] = "hybrid"
-    top_k: Annotated[int, Field(ge=1, le=20)] = 3
-    rerank: bool = False
-    rewrite: bool = False
-    history: Annotated[list[HistoryEntry], Field(max_length=5)] = Field(default_factory=list)
 
 
 class SourceDocument(BaseModel):
@@ -71,7 +65,7 @@ class DocumentCollection(BaseModel):
     documents: list[SourceDocument]
 
 
-app = FastAPI(title="TeachMe", description="Study questions and PDF uploads")
+app = FastAPI(title="TeachMe", description="Study questions, practice quizzes, and PDF uploads")
 app.mount("/assets", StaticFiles(directory=WEB_DIRECTORY), name="assets")
 
 
@@ -79,6 +73,13 @@ app.mount("/assets", StaticFiles(directory=WEB_DIRECTORY), name="assets")
 def home() -> FileResponse:
     return FileResponse(
         WEB_DIRECTORY / "index.html", media_type="text/html", headers={"Cache-Control": "no-cache"}
+    )
+
+
+@app.get("/exams", response_class=HTMLResponse, include_in_schema=False)
+def exams_page() -> FileResponse:
+    return FileResponse(
+        WEB_DIRECTORY / "exams.html", media_type="text/html", headers={"Cache-Control": "no-cache"}
     )
 
 
@@ -113,8 +114,7 @@ def list_documents() -> list[DocumentCollection]:
         item = collections[collection]
         item.chapters = sorted(set(item.chapters).union(chapters or ()))
         item.documents.append(SourceDocument(source=source, pages=pages, chunks=chunks))
-    curriculum = json.loads(CURRICULUM.read_text(encoding="utf-8"))
-    for key, subject in curriculum.items():
+    for key, subject in curriculum().items():
         item = collections.get(f"sec-2027-{key}")
         if item is None:
             continue
@@ -134,31 +134,112 @@ def save_document(file: Annotated[UploadFile, File(description="PDF file")]) -> 
 @app.post("/ask")
 def ask(request: QuestionRequest) -> AnswerResult:
     """Retrieve evidence and answer a question from the selected collection."""
-    history: list[ConversationTurn] = [
-        {"question": turn.question, "answer": turn.answer} for turn in request.history
-    ]
+    return cast(AnswerResult, study(TutorRequest(action="ask", **request.model_dump())))
+
+
+@app.post("/study")
+def study(request: Annotated[StudyRequest, Body(discriminator="action")]) -> StudyResult:
+    """Route a study request through the supervisor graph."""
+    return study_response(lambda: run_study(request))
+
+
+@app.post("/conversations", status_code=201)
+def new_conversation(response: Response) -> Conversation:
+    response.headers["Cache-Control"] = "no-store"
+    return study_response(create_conversation)
+
+
+@app.get("/conversations/{conversation_id}")
+def get_conversation(conversation_id: UUID, response: Response) -> Conversation:
+    response.headers["Cache-Control"] = "no-store"
+    return study_response(lambda: load_conversation(conversation_id))
+
+
+@app.post("/conversations/{conversation_id}/turns")
+def send_conversation_turn(
+    conversation_id: UUID, message: ConversationMessage, response: Response,
+) -> ConversationTurn:
+    response.headers["Cache-Control"] = "no-store"
+    return study_response(lambda: submit_turn(conversation_id, message))
+
+
+@app.post("/exams", status_code=201)
+def create_exam(selection: ExamSelection) -> ExamPaper:
+    """Generate and save a written practice paper."""
+    return study_response(
+        lambda: generate_paper(selection.subject, selection.paper, selection.chapter, model_step)
+    )
+
+
+@app.get("/exams/formats")
+def exam_formats() -> dict[str, dict[int, dict[str, int | str]]]:
+    """Provide the setup form with the current paper durations, counts and marks."""
+    formats = {}
+    for subject in SUBJECT_PATTERNS:
+        formats[subject] = {}
+        for paper in (1, 2):
+            plan = paper_plan(subject, paper)
+            optional = sum(slot.optional for slot in plan.slots)
+            if optional:
+                question_format = f"Answer {len(plan.slots) - optional + 1} of {len(plan.slots)} written questions"
+            elif plan.slots[0].kind == "mcq":
+                question_format = f"{len(plan.slots)} multiple-choice questions"
+            elif plan.slots[0].kind == "short answer":
+                question_format = f"{len(plan.slots)} short-answer questions"
+            else:
+                question_format = f"{len(plan.slots)} written questions"
+            formats[subject][paper] = {
+                "format": question_format,
+                "duration_minutes": plan.duration_minutes,
+                "marks": plan.max_marks,
+            }
+    return formats
+
+
+@app.get("/exams/{exam_id}")
+def get_exam(exam_id: UUID) -> ExamSession:
+    """Resume a saved paper and retrieve any previously recorded grade."""
+    return study_response(lambda: resume_exam(exam_id))
+
+
+@app.post("/exams/{exam_id}/mark")
+def grade_exam(exam_id: UUID, submission: ExamSubmission) -> ExamGrade:
+    """Mark answers against the saved paper and rubric."""
+    return study_response(lambda: mark_exam(exam_id, submission.answers, model_step))
+
+
+Result = TypeVar("Result", bound=StudyResult | ExamGrade | ExamSession | Conversation | ConversationTurn)
+
+
+def study_response(operation: Callable[[], Result]) -> Result:
     try:
-        retriever = PostgresRetriever(
-            request.collection, request.chapter, mode=request.mode, rerank=request.rerank
-        )
-        with ExitStack() as stack:
-            client = None
-            query = None
-            if request.rewrite or history:
-                client = stack.enter_context(create_client())
-                query = rewrite_query(request.question, client, DEFAULT_MODEL, history=history)
-            prompt = build_retrieved_prompt(
-                retriever, request.question, request.top_k, query, history=history
-            )
-            if not json.loads(prompt["input"])["passages"]:
-                return abstained_answer()
-            if client is None:
-                client = stack.enter_context(create_client())
-            return generate_answer_result(prompt, client)
+        return operation()
+    except ConversationNotFound as error:
+        raise HTTPException(404, "Conversation not found.") from error
+    except ConversationConflict as error:
+        raise HTTPException(409, str(error)) from error
+    except ExamNotFound as error:
+        raise HTTPException(404, "Exam paper not found.") from error
+    except ExamAlreadyMarked as error:
+        raise HTTPException(409, "This paper already has a grade. Create a new exam to try again.") from error
+    except QuizNotFound as error:
+        raise HTTPException(404, "Quiz not found.") from error
+    except QuizAlreadyMarked as error:
+        raise HTTPException(409, "This quiz has already been marked. Start a new quiz.") from error
+    except (StudyVerificationError, ExamVerificationError) as error:
+        raise HTTPException(502, str(error)) from error
     except OpenAIError as error:
+        if isinstance(error, APIStatusError) and error.status_code == 429:
+            retry_after = error.response.headers.get("retry-after", "")
+            headers = {"Retry-After": retry_after} if retry_after.isascii() and retry_after.isdecimal() else None
+            message = "OpenAI is rate-limiting requests. Try again later."
+            if headers and len(retry_after) <= 6:
+                minutes = max(1, (int(retry_after) + 59) // 60)
+                message = f"OpenAI is rate-limiting requests. Try again in about {minutes} minute(s)."
+            raise HTTPException(429, message, headers=headers) from error
         raise HTTPException(502, openai_error_message(error)) from error
     except (RuntimeError, OSError) as error:
-        logger.warning("Answer service unavailable: %s", error)
+        logger.warning("Study service unavailable: %s", error)
         raise HTTPException(503, "The TeachMe search service is unavailable.") from error
     except ValueError as error:
         raise HTTPException(422, str(error)) from error
