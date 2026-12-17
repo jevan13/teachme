@@ -2,7 +2,19 @@
 
 SEAB's [2027 G3 syllabus list](https://www.seab.gov.sg/secondary-education-certificate-sec/g3-syllabuses-for-school-candidates-2027/) maps the previous O-Level subjects to their SEC G3 successors. The chapter list follows SEAB's subject-content sections.
 
-| Subject | O-Level → SEC G3 | PostgreSQL collection | Indexed external sources |
+## Build a demo corpus
+
+Set up a fresh PostgreSQL database using the [project README](../../README.md). Run this from the repository root to index the bundled TeachMe notes.
+
+```powershell
+.\.venv\Scripts\python.exe -m teachme.sec_corpus .\data\sec-g3-2027
+```
+
+The bundled starter notes cover 45 of the 74 syllabus chapters across all five subjects. The build reads `curriculum.json` and `starter-notes.json`. The first run may fetch the embedding model. `--inspect` shows the chapter map and bundled coverage without connecting to PostgreSQL. For a public demo, use a separate database and add only materials you have permission to use.
+
+## Extended local corpus
+
+| Subject | O-Level → SEC G3 | PostgreSQL collection | Previously mapped external sources |
 | --- | --- | --- | --- |
 | Additional Mathematics | 4049 → K341 | `sec-2027-a-math` | [SEAB PDF](https://isomer-user-content.by.gov.sg/334/7609d80d-5786-44e8-b79f-f70e29925cd5/K341_y27_sy.pdf) · [Revision notes](https://thesingaporesyllabus.com/resources/notes/o-level-a-math) |
 | Mathematics | 4052 → K310 | `sec-2027-e-math` | [SEAB PDF](https://isomer-user-content.by.gov.sg/334/332ca9aa-990e-49a7-9394-23e6db5544d4/K310_y27_sy.pdf) · [Revision notes](https://thesingaporesyllabus.com/resources/notes/o-level-e-math) |
@@ -10,19 +22,14 @@ SEAB's [2027 G3 syllabus list](https://www.seab.gov.sg/secondary-education-certi
 | Chemistry | 6092 → K324 | `sec-2027-chemistry` | [SEAB PDF](https://isomer-user-content.by.gov.sg/334/db643e6e-c6a2-4da8-9a29-f12b8cbadcc9/K324_y27_sy.pdf) · [Revision notes](https://thesingaporesyllabus.com/resources/notes/o-level-chemistry) |
 | Biology | 6093 → K325 | `sec-2027-biology` | [SEAB PDF](https://isomer-user-content.by.gov.sg/334/826da7d3-a4c3-4c1b-9f3d-a36007b7a8f6/K325_y27_sy.pdf) · [Revision notes](https://thesingaporesyllabus.com/resources/notes/o-level-biology) |
 
-Each chapter has official scope and starter teaching content. The Singapore Syllabus provides print-ready revision notes for the sections mapped in [curriculum.json](curriculum.json). Some revision chapters span multiple SEAB topic groups. [starter-notes.json](starter-notes.json) provides original short explanations and examples for topic groups without a mapped revision section. The downloaded source copies are Git-ignored.
-
-## Build or inspect locally
-
-Start and configure PostgreSQL as described in the [project README](../../README.md). Then run from the repository root.
+Use `--include-local-sources` to add the mapped syllabus PDFs and revision HTML files already in this folder when you have permission to use them. You must supply the files yourself. The build has no automatic source-document downloader. `--refresh-starter-notes` updates managed starter material in an existing database and preserves the other indexed sources.
 
 ```powershell
-.\.venv\Scripts\python.exe -m teachme.sec_corpus .\data\sec-g3-2027 --download
 .\.venv\Scripts\python.exe -m teachme.postgres_store chapters sec-2027-physics
 .\.venv\Scripts\python.exe -m teachme.chat --collection sec-2027-physics --chapter 02
 ```
 
-Omit `--chapter` to search a whole subject. Use `--inspect` on the corpus command to print its chapter map without indexing. Syllabus hits are cited by PDF filename and page. Revision website hits use a chapter URL. TeachMe's original starter notes are cited by syllabus and chapter code. The collection is a starting point for revision and worked questions.
+Omit `--chapter` to search a whole subject. Syllabus hits cite the PDF filename and page. Revision website hits cite a chapter URL. TeachMe starter notes cite the syllabus and chapter code.
 
 ## Local Physics PDF references
 

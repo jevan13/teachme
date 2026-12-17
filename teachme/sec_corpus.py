@@ -7,7 +7,6 @@ from html.parser import HTMLParser
 from pathlib import Path
 from typing import TypedDict
 from urllib.parse import urlsplit
-from urllib.request import Request, urlopen
 
 import numpy as np
 import pymupdf
@@ -130,18 +129,6 @@ def revision_passages(
     return passages
 
 
-def download_source(url: str, path: Path) -> None:
-    """Cache a missing public source for local indexing."""
-    if path.exists():
-        return
-    request = Request(url, headers={"User-Agent": "Mozilla/5.0"})
-    with urlopen(request, timeout=30) as response:
-        content = response.read()
-    if path.suffix == ".pdf" and not content.startswith(b"%PDF"):
-        raise ValueError(f"Expected a PDF from {url}.")
-    path.write_bytes(content)
-
-
 def starter_passages(subject: Subject, notes: dict[str, str], titles: dict[str, str]) -> list[ChapterPassage]:
     passages: list[ChapterPassage] = []
     for chapter, text in notes.items():
@@ -160,19 +147,20 @@ def chapter_chunks(passages: list[ChapterPassage], titles: dict[str, str]) -> li
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description="Index TeachMe's bundled SEC G3 starter notes.")
     parser.add_argument(
         "directory", type=Path, help="Folder containing the SEC G3 source files"
     )
     action = parser.add_mutually_exclusive_group()
     action.add_argument(
-        "--inspect", action="store_true", help="Show the validated topic map"
+        "--inspect", action="store_true", help="Show chapter coverage without indexing"
     )
     action.add_argument(
         "--refresh-starter-notes", action="store_true", help="Refresh only managed starter notes in existing collections"
     )
-    parser.add_argument(
-        "--download", action="store_true", help="Fetch any missing source files"
+    action.add_argument(
+        "--include-local-sources", action="store_true",
+        help="Also index the mapped PDF and HTML files you supplied and have permission to use",
     )
     args = parser.parse_args()
 
@@ -186,47 +174,44 @@ def main() -> None:
         initialize()
     model = None if args.inspect else SentenceTransformer(MODEL_NAME)
     for key, subject in manifest.items():
-        if args.refresh_starter_notes:
-            titles = subject["chapter_titles"]
-            chunks = chapter_chunks(starter_passages(subject, extra.get(key, {}), titles), titles)
-            vectors = model.encode(
-                [chunk["text"] for chunk in chunks], normalize_embeddings=True, show_progress_bar=False,
-            ) if chunks else np.empty((0, DIMENSIONS), dtype=np.float32)
-            count = refresh_starter_passages(
-                f"sec-2027-{key}", MODEL_NAME, f"TeachMe starter notes ({subject['code']} ", chunks, vectors,
-            )
-            print(f"{subject['code']} {subject['name']}: {count} starter-note chunks.", flush=True)
-            continue
-        filename = Path(urlsplit(subject["syllabus"]).path).name
-        syllabus = args.directory / filename
-        notes = args.directory / f"o-level-{key}.html"
-        if args.download:
-            download_source(subject["syllabus"], syllabus)
-            download_source(subject["notes_url"], notes)
-        titles, official = syllabus_passages(syllabus, subject)
-        revision = revision_passages(notes, subject, titles)
-        revision.extend(starter_passages(subject, extra.get(key, {}), titles))
+        titles = subject["chapter_titles"]
+        passages = starter_passages(subject, extra.get(key, {}), titles)
+        if args.include_local_sources:
+            filename = Path(urlsplit(subject["syllabus"]).path).name
+            titles, official = syllabus_passages(args.directory / filename, subject)
+            revision = revision_passages(args.directory / f"o-level-{key}.html", subject, titles)
+            coverage = {passage["chapter"] for passage in [*revision, *passages]}
+            if coverage != titles.keys():
+                raise ValueError(f"{key} is missing revision content for {titles.keys() - coverage}.")
+            passages = [*official, *revision, *passages]
 
-        coverage = {passage["chapter"] for passage in revision}
-        if coverage != titles.keys():
-            raise ValueError(
-                f"{key} is missing revision content for {titles.keys() - coverage}."
-            )
+        covered_chapters = {passage["chapter"] for passage in passages}
         print(
-            f"{subject['code']} {subject['name']} ({len(titles)} chapters)", flush=True
+            f"{subject['code']} {subject['name']} ({len(covered_chapters)}/{len(titles)} chapters with notes)",
+            flush=True,
         )
         if args.inspect:
             for code, title in titles.items():
-                print(f"  {code} {title}")
+                availability = "" if code in covered_chapters else " (no bundled notes)"
+                print(f"  {code} {title}{availability}")
             continue
 
-        chunks = chapter_chunks([*official, *revision], titles)
+        chunks = chapter_chunks(passages, titles)
+        if not chunks and not args.refresh_starter_notes:
+            continue
+        assert model is not None
         vectors = model.encode(
             [chunk["text"] for chunk in chunks],
             normalize_embeddings=True,
             show_progress_bar=False,
-        )
-        count = import_collection(f"sec-2027-{key}", MODEL_NAME, chunks, vectors)
+        ) if chunks else np.empty((0, DIMENSIONS), dtype=np.float32)
+        collection = f"sec-2027-{key}"
+        if args.refresh_starter_notes:
+            count = refresh_starter_passages(
+                collection, MODEL_NAME, f"TeachMe starter notes ({subject['code']} ", chunks, vectors,
+            )
+        else:
+            count = import_collection(collection, MODEL_NAME, chunks, vectors)
         print(f"  Indexed {count} chunks.", flush=True)
 
 
