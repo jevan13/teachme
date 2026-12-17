@@ -1,6 +1,7 @@
 """Route tutoring, quiz creation, and marking through LangGraph."""
 
 import json
+from functools import partial
 from typing import Literal, NotRequired, TypedDict, TypeVar
 from uuid import UUID
 
@@ -18,10 +19,18 @@ from teachme.checkpointing import run_checkpointed
 from teachme.exam_formats import EXAM_COMMAND, requested_paper, requested_subject
 from teachme.exam_models import ExamDefaults, ExamSelection, ExamSubjectNeeded
 from teachme.exam_papers import generate_paper
-from teachme.postgres_store import PostgresRetriever
+from teachme.materials import chapter_starter_passages
+from teachme.mcp_client import material_retriever
 from teachme.prompting import ConversationTurn, PromptPassage, format_passages
+from teachme.query_rewriting import search_scope_hint
 from teachme.question_workflow import run_question
-from teachme.quiz_store import load_attempt, load_quiz_context, saved_quiz_result, save_marks, save_quiz
+from teachme.quiz_store import (
+    load_attempt,
+    load_quiz_context,
+    save_marks,
+    save_quiz,
+    saved_quiz_result,
+)
 from teachme.study_models import (
     AutoStudyRequest,
     ClarificationResult,
@@ -48,7 +57,10 @@ from teachme.study_routing import (
     QUIZ_REQUEST,
     rule_based_route,
 )
+from teachme.vector_search import SearchHit
+from teachme.vector_store import PassageRetriever
 from teachme.velocity_practice import (
+    AVERAGE_VELOCITY_MENTION,
     AVERAGE_VELOCITY_PRACTICE,
     AVERAGE_VELOCITY_TOPIC,
     QUIZ_HINT,
@@ -106,10 +118,8 @@ def model_step(schema: type[Output], instructions: str, content: dict[str, objec
     return response.output_parsed
 
 
-def retriever_for(request: SearchScope) -> PostgresRetriever:
-    return PostgresRetriever(
-        request.collection, request.chapter, mode=request.mode, rerank=request.rerank
-    )
+def retriever_for(request: SearchScope) -> PassageRetriever:
+    return material_retriever(request)
 
 
 def supervise(state: StudyState) -> Literal["ask", "start_quiz", "submit_answer", "auto"]:
@@ -201,10 +211,13 @@ def generate_exam(state: StudyState) -> dict[str, StudyResult]:
     return {"result": generate_paper(request.subject, request.paper, request.chapter, model_step)}
 
 
-def velocity_formula_passages(request: SearchScope) -> list[PromptPassage]:
+def velocity_formula_hits(request: SearchScope) -> list[SearchHit]:
     scope = request.model_copy(update={"mode": "keyword", "rerank": False})
-    hits = retriever_for(scope).search(VELOCITY_FORMULA_QUERY, request.top_k)
-    return format_passages(hits)
+    return retriever_for(scope).search(VELOCITY_FORMULA_QUERY, request.top_k)
+
+
+def velocity_formula_passages(request: SearchScope) -> list[PromptPassage]:
+    return format_passages(velocity_formula_hits(request))
 
 
 def tutor(state: StudyState) -> dict[str, StudyResult]:
@@ -233,20 +246,31 @@ def tutor(state: StudyState) -> dict[str, StudyResult]:
             *history[-4:],
             {"question": "What is my current practice question?", "answer": quiz_question},
         ]
-    if formula_question:
-        passages = velocity_formula_passages(request)
+    priority_passage = None
+    if formula_question or AVERAGE_VELOCITY_MENTION.search(request.question):
+        formula_scope = request.model_copy(update={"top_k": max(request.top_k, 3)})
+        hits = velocity_formula_hits(formula_scope)
+        passages = format_passages(hits)
         if evidence := find_velocity_evidence(passages):
-            return {"result": AnswerResult(
-                supported=True,
-                answer="Velocity is displacement divided by elapsed time.",
-                citations=verify_citations(passages, [evidence]),
-            )}
+            if formula_question:
+                return {"result": AnswerResult(
+                    supported=True,
+                    answer="Velocity is displacement divided by elapsed time.",
+                    citations=verify_citations(passages, [evidence]),
+                )}
+            priority_passage = hits[evidence.passage_id - 1]
     run_id = state.get("run_id")
     checkpoint = {"checkpoint_id": f"{run_id}:question"} if run_id else {}
+    starter_passages = None
+    if request.collection and request.chapter:
+        starter_passages = partial(chapter_starter_passages, request.collection, request.chapter)
     return {
         "result": run_question(
             retriever_for(request), request.question, request.top_k,
             history=history, rewrite=request.rewrite, hint_only=state.get("hint_only", False),
+            scope_hint=search_scope_hint(request.collection, request.chapter),
+            priority_passage=priority_passage,
+            starter_passages=starter_passages,
             **checkpoint,
         )
     }

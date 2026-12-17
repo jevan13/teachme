@@ -4,10 +4,29 @@ from unittest import TestCase
 from unittest.mock import patch
 
 from teachme.answer import SupportingExcerpt
-from teachme.exam_formats import SUBJECT_PATTERNS, QuestionSlot, paper_plan, requested_subject
+from teachme.exam_formats import (
+    SUBJECT_PATTERNS,
+    QuestionSlot,
+    paper_plan,
+    requested_subject,
+)
 from teachme.exam_models import ExamSubjectNeeded
-from teachme.exam_papers import DraftBatch, DraftQuestion, ExamVerificationError, validate_batch
-from teachme.study_models import AutoStudyRequest, Criterion
+from teachme.exam_papers import (
+    DraftBatch,
+    DraftQuestion,
+    ExamVerificationError,
+    WrittenBatch,
+    WrittenDraft,
+    generate_batch,
+    mark_written,
+    validate_batch,
+)
+from teachme.study_models import (
+    AutoStudyRequest,
+    AwardDraft,
+    Criterion,
+    QuizVerification,
+)
 from teachme.study_workflow import run_study
 
 
@@ -63,4 +82,48 @@ class ExamFormatTests(TestCase):
         question.criteria[0].marks = 6
         self.assertEqual(validate_batch(DraftBatch(questions=[question]), (slot,), passages, set())[1].citations,
                          ["[notes, p. 1]"])
+
+    def test_rejected_exam_batch_is_split_without_accepting_unverified_questions(self) -> None:
+        slots = tuple(QuestionSlot(number, "A", "structured", 1) for number in (1, 2))
+        passages = [{"passage_id": 1, "citation": "[notes, p. 1]", "text": "A force can change motion."}]
+        checks = []
+        previous_stems = []
+
+        def model_step(schema, instructions, content):
+            numbers = [slot["number"] for slot in content["slots"]]
+            self.assertEqual(content["chapter_passages"], {"03": passages})
+            if schema is QuizVerification:
+                checks.append(numbers)
+                return QuizVerification(approved=len(numbers) == 1, reason="Recheck these questions separately.")
+            previous_stems.append(content["previous_question_stems"])
+            return DraftBatch(questions=[DraftQuestion(
+                number=number, prompt=f"Describe an effect of a force in setup {number}.", options=[],
+                correct_option=None, model_answer="It can change motion.",
+                criteria=[Criterion(description="Identifies a change in motion.", marks=1)],
+                evidence=[SupportingExcerpt(passage_id=1, quote="A force can change motion.")],
+            ) for number in numbers])
+
+        accepted = generate_batch(model_step, "Physics", {"03": "Dynamics"}, slots, [("03", passages)] * 2, set())
+
+        self.assertEqual(set(accepted), {1, 2})
+        self.assertEqual(checks, [[1, 2], [1, 2], [1], [2]])
+        self.assertEqual(previous_stems[-1], ["describe an effect of a force in setup 1."])
+
+    def test_written_marker_retries_an_invalid_submission_quote(self) -> None:
+        written = [{"number": 9, "submission": "The average speed is 7.85 m/s.",
+                    "criteria": [{"description": "Computes the average speed.", "marks": 1}]}]
+        marking_feedback = []
+
+        def model_step(schema, instructions, content):
+            if schema is QuizVerification:
+                return QuizVerification(approved=True, reason="The submission supports the mark.")
+            marking_feedback.append(content.get("verification_feedback"))
+            quote = "7.85 m/s" if marking_feedback[-1] else "7.85 metres per second"
+            return WrittenBatch(answers=[WrittenDraft(number=9, awards=[AwardDraft(
+                criterion_number=1, marks=1, feedback="Correct speed.", submission_quote=quote,
+            )])])
+
+        self.assertEqual(mark_written(model_step, written), {9: (1, ["1/1 - Correct speed."])})
+        self.assertIsNone(marking_feedback[0])
+        self.assertIn("Question 9, criterion 1", marking_feedback[1])
 

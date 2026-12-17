@@ -1,78 +1,88 @@
 # TeachMe
 
-TeachMe is a study assistant for Singapore’s SEC G3 examinations. Students can ask questions with source citations, practise a topic, or generate and mark a full paper in Additional Mathematics, Mathematics, Physics, Chemistry, or Biology.
+TeachMe is a study assistant for Singapore’s SEC G3 examinations. Ask questions with source citations, practise a topic, or take and mark a practice paper in A Math, E Math, Physics, Chemistry, or Biology.
+
+[Run locally](#run-locally) · [MCP tools](#mcp-tools) · [Technical stack](#technical-stack) · [Test results](#testing-and-evaluation)
 
 ## App preview
 
-**Chat** lets students filter by subject and chapter, ask follow-up questions, and request a quiz. The example shows a cited Physics answer and a practice question generated locally.
+### Chat
 
-![TeachMe Chat showing a cited average-velocity explanation and a two-mark Physics quiz](docs/images/teachme-chat.png)
+[![TeachMe Chat showing four cited answers across Physics, Chemistry, and Biology](docs/images/teachme-chat.png)](docs/images/teachme-chat.png)
 
-**Exams** lets students choose a subject and paper, resume their last paper, and get marks and feedback by question or subpart.
+### Generated practice papers
 
-![TeachMe Exams setup showing Additional Mathematics Paper 2 and its format, duration, and marks](docs/images/teachme-exams.png)
+<table width="100%">
+  <tr>
+    <th width="33%">Physics Paper 1</th>
+    <th width="33%">Chemistry Paper 1</th>
+    <th width="33%">Biology Paper 1</th>
+  </tr>
+  <tr>
+    <td><a href="docs/images/teachme-physics-paper.png"><img src="docs/images/teachme-physics-paper.png" width="300" alt="Generated Physics Paper 1 with multiple-choice questions"></a></td>
+    <td><a href="docs/images/teachme-chemistry-paper.png"><img src="docs/images/teachme-chemistry-paper.png" width="300" alt="Generated Chemistry Paper 1 with multiple-choice questions"></a></td>
+    <td><a href="docs/images/teachme-biology-paper.png"><img src="docs/images/teachme-biology-paper.png" width="300" alt="Generated Biology Paper 1 with multiple-choice questions"></a></td>
+  </tr>
+</table>
 
 ## Features
 
-| Feature | How it works |
+| Feature | What students or admins can do |
 | --- | --- |
-| **Grounded tutoring** | Searches indexed notes by subject and chapter. TeachMe checks the model’s quoted evidence before displaying source or page citations and reports insufficient evidence when the checks fail. |
-| **Multi-agent practice** | A supervisor routes requests to a tutor or examiner. The examiner drafts questions and rubrics, the marker proposes grades, and verification checks the output. A rejected quiz gets one revision attempt with feedback. |
-| **Local exams** | All ten whole-subject written practice papers generate and mark without OpenAI calls. Templates vary the numbers and calculate their answers. Structured papers award marks by subpart for supported numeric, algebraic, and short-text answers. |
-| **Persistent conversations** | PostgreSQL stores chat history, quizzes, papers, and grades. LangGraph checkpoints let an interrupted web chat request resume when the student resends the saved message. |
-| **PDF ingestion and review** | Students upload PDFs for review. A separate token-protected admin API publishes approved PDFs with searchable text to the retrieval index. |
-| **Retrieval evaluation** | A labelled benchmark compares semantic, keyword, hybrid, and reranked search across five subjects. |
+| **Cited tutoring** | Ask questions across 74 chapters. TeachMe filters notes, rewrites queries, can widen retrieval once, and verifies quoted evidence before showing citations. |
+| **Practice quizzes** | Request a topic, get a hint, and receive marks checked against a saved rubric. |
+| **Practice papers** | Generate and mark all ten whole-subject papers locally. The API also supports AI-generated chapter papers with verified marking. |
+| **Saved progress** | Reopen conversations, exam drafts, and grades. Resend an interrupted chat turn to resume it from its checkpoint. |
+| **PDF review** | Upload notes for review. An admin can publish text-based PDFs to search through a token-protected API. |
+
+## Example questions and answers
+
+| Subject | Question | TeachMe answer excerpt |
+| --- | --- | --- |
+| **Physics** | I walked 20 m east in 4 s. What was my average velocity? | **5 m/s east.** Divide displacement by elapsed time and keep the direction. |
+| **Chemistry** | Why does a catalyst make a reaction faster? | A catalyst provides an alternative reaction pathway with **lower activation energy**. |
+| **Biology** | What is osmosis? | It is the net movement of water from higher to lower water potential through a **partially permeable membrane**. |
+
+The app shows the source of each supported answer. [Live test transcripts and citations](tests/release-test-results.md)
+
+## MCP tools
+
+TeachMe exposes seven tools through a local MCP server over stdio.
+
+- **Search and catalogue** · `search_materials`, `list_subjects`, `list_chapters`
+- **Practice and exams** · `get_exam_format`, `generate_practice_quiz`, `generate_exam`, `mark_exam`
+
+Use **Connect** in MCP Inspector, then open **Tools**. Set `TEACHME_MCP_RETRIEVAL=1` before launch to route chat search through MCP. [Inspector setup and tool arguments](docs/mcp.md)
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-    notes[SEC G3 study notes] --> ingest[Extract, chunk and embed]
-    uploads[Student PDF uploads] --> admin[Admin reviews and publishes]
-    admin --> ingest
-    ingest --> db[(PostgreSQL and pgvector)]
-
-    chat[Chat] --> api[FastAPI]
-    examTab[Exams tab] --> api
-    api --> studyFlow[LangGraph study workflow]
-    studyFlow --> search[Filter, search and optionally rerank]
-    search --> db
-    search --> tutor[OpenAI drafts a grounded answer]
-    tutor --> cite[Verify quoted evidence]
-
-    studyFlow -->|Checkpoints| db
-    api --> exams[Local exam generation and marking]
-    exams --> db
+    web[Browser] --> api[FastAPI]
+    api --> graph[LangGraph]
+    graph -->|Search and state| db[(PostgreSQL + pgvector)]
+    graph -->|AI workflows| model[OpenAI]
+    notes[Study notes and approved PDFs] --> db
 ```
 
-### Quiz generation workflow
-
-```mermaid
-flowchart LR
-    request[Student requests practice] --> supervisor[Supervisor identifies topic]
-    supervisor --> examiner[Examiner drafts question and rubric]
-    examiner --> verifier{Verifier checks evidence and rubric}
-    verifier -->|Approved| save[Save and display quiz]
-    verifier -->|First rejection| examiner
-    verifier -->|Second rejection| error[Report verification failure]
-```
-
-The [editable workflow diagrams](docs/agent-workflow.md) show the tutor, quiz, exam-routing, and marking branches in more detail.
+FastAPI serves the student and admin apps. LangGraph handles routing, retries, and checkpoints. The retrieval path can call PostgreSQL directly or use the MCP search tool. [Detailed tutor, quiz, and marking diagrams](docs/agent-workflow.md)
 
 ## Technical stack
 
 | Technology | Used for |
 | --- | --- |
-| **Python, FastAPI, Uvicorn, Pydantic** | Typed REST endpoints, validation, separate student and admin services, and interactive OpenAPI docs. [Student API](teachme/api.py) · [Admin API](teachme/admin_api.py) |
-| **LangGraph, LangChain Core** | LangGraph state graphs handle routing, conditional branches, retry loops, and recovery. LangChain Core supports the LangGraph runtime. [Study graph](teachme/study_workflow.py) · [Checkpointing](teachme/checkpointing.py) |
-| **PostgreSQL, pgvector, Psycopg, Docker Compose** | SQL metadata filters, cosine similarity, full-text retrieval, and durable storage for conversations, exam state, and checkpoints. [Database and retrieval](teachme/postgres_store.py) · [Compose configuration](compose.yaml) |
-| **PyMuPDF, Sentence Transformers, FAISS** | PDF text and page extraction, chunk embeddings, optional cross-encoder reranking, and a local FAISS workflow with migration to pgvector. [PDF ingestion](teachme/pdf_ingestion.py) · [Embeddings](teachme/embeddings.py) · [FAISS](teachme/vector_store.py) |
-| **OpenAI Responses API, SymPy** | Structured tutoring, quiz, and grading responses where AI is needed. SymPy checks supported algebraic equivalents for local exam marking. [Grounded answers](teachme/answer.py) · [Local rubrics](teachme/local_exam_rubrics.py) |
-| **HTML, CSS, JavaScript, unittest** | Browser chat and exam forms, plus agent-level, workflow, persistence, and regression tests. [Frontend](teachme/web/) · [Test results](tests/agent-test-results.md) |
+| **Python, FastAPI, Pydantic, Uvicorn** | Validated HTTP endpoints and separate student and admin apps. [API](teachme/api.py) |
+| **LangGraph, LangChain Core, OpenAI Responses API** | Agent routing, checkpoints, and structured tutoring, quiz, and marking responses. [Study workflow](teachme/study_workflow.py) |
+| **PostgreSQL, pgvector, Psycopg, Docker Compose** | Metadata filters, hybrid search, and persistent app state. [Database and retrieval](teachme/postgres_store.py) |
+| **PyMuPDF, Sentence Transformers, FAISS** | PDF extraction, embeddings, cross-encoder reranking, and optional FAISS migration. [Embeddings](teachme/embeddings.py) |
+| **MCP Python SDK, SymPy, unittest** | Stdio tools, algebraic equivalence in local marking, and regression tests. [Release test results](tests/release-test-results.md) |
+| **HTML, CSS, JavaScript** | Chat, PDF upload, exam setup, and draft recovery. [Frontend](teachme/web/) |
 
 ## Run locally
 
-Use Python 3.11 and Docker Desktop with Linux containers. Run these commands from the repository root in PowerShell.
+Use Python 3.11 and Docker Desktop with Linux containers. Run the commands below from the repository root in PowerShell. The all-in-one launcher also requires Node.js and npm for MCP Inspector.
+
+### First-time setup
 
 ```powershell
 python -m venv .venv
@@ -85,29 +95,28 @@ if (-not (Test-Path .env.postgres)) {
 
 docker compose --env-file .env.postgres up -d --wait
 & $python -m teachme.postgres_store init
-```
-
-On a fresh database, build the subject collections to use Chat. The first run downloads the mapped sources and the embedding model. [Corpus guide and source list](data/sec-g3-2027/README.md)
-
-```powershell
 & $python -m teachme.sec_corpus .\data\sec-g3-2027 --download
 ```
 
-For AI-assisted tutoring, general quiz generation, or AI marking, create a local `.env` file containing `OPENAI_API_KEY=your_openai_api_key_here`. The ten whole-subject exam papers and the example average-velocity quiz work without OpenAI credits. The quiz still needs the Physics notes indexed.
+The corpus command downloads the mapped sources and embedding model. For an existing database, use `--refresh-starter-notes` to apply bundled notes updates. [Corpus guide](data/sec-g3-2027/README.md)
+
+Add `OPENAI_API_KEY=your_openai_api_key_here` to a local `.env` file for AI tutoring, general quizzes, and AI marking. Whole-subject papers and the average-velocity quiz can run without OpenAI credits. The quiz uses the indexed Physics notes.
+
+### Start the apps
 
 ```powershell
-& $python -m uvicorn teachme.api:app --reload --reload-dir teachme --host 127.0.0.1 --port 8000
+.\start-teachme.ps1
 ```
 
-Open [TeachMe Chat](http://127.0.0.1:8000/), [Exams](http://127.0.0.1:8000/exams), or the [student API docs](http://127.0.0.1:8000/docs).
+Open [Chat](http://127.0.0.1:8000/), [Exams](http://127.0.0.1:8000/exams), or [Admin](http://127.0.0.1:8001/docs). Use the authenticated Inspector link printed in the terminal. Press **Ctrl+C** in that terminal to stop the launcher. [Developer guide and separate launch commands](docs/development.md)
 
 ## Testing and evaluation
 
-- **41 automated tests passed**, including 8 individual agent tests, 7 LangGraph workflow tests, and 3 FastAPI and PostgreSQL integration tests. AI paths use controlled model responses. [Full test log and rerun command](tests/agent-test-results.md)
-- On the 15-question labelled retrieval set, **hybrid search found a labelled passage in the top three for 11 of 15 questions**. Semantic and reranked hybrid found 10 of 15, and keyword search found 3 of 15. [Benchmark dataset](data/sec-g3-2027/retrieval-benchmark.json)
-- The [developer guide](docs/development.md) covers the admin API, CLI, benchmark commands, PDF workflow, FAISS migration, and service shutdown.
+- **64 automated tests passed**, including MCP, query recovery, chapter-paper verification, friendly fallback wording, and PostgreSQL persistence checks. [Current automated and live test results](tests/release-test-results.md)
+- **Hybrid search reached 11/15 at Hit@3** on the labelled retrieval set. The report compares it with keyword, semantic, and reranked search. [Benchmark results](tests/release-test-results.md#labelled-retrieval-benchmark)
 
 ```powershell
+$env:TEACHME_TEST_POSTGRES = "1"
 & $python -m unittest discover -s tests -v
 & $python -m teachme.benchmark --top-k 3
 ```

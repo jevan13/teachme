@@ -1,5 +1,6 @@
 """Run TeachMe's question-answering steps as a LangGraph workflow."""
 
+from collections.abc import Callable
 from contextlib import ExitStack
 from dataclasses import dataclass, field
 from typing import Literal, NotRequired, TypedDict
@@ -17,7 +18,7 @@ from teachme.answer import (
 )
 from teachme.checkpointing import run_checkpointed
 from teachme.prompting import ConversationTurn, build_prompt, retrieve_passages
-from teachme.query_rewriting import rewrite_query
+from teachme.query_rewriting import power_rule_query, rewrite_query
 from teachme.vector_search import SearchHit
 from teachme.vector_store import PassageRetriever
 
@@ -28,7 +29,11 @@ class QuestionState(TypedDict):
     history: list[ConversationTurn]
     rewrite: bool
     hint_only: bool
+    scope_hint: NotRequired[str | None]
+    rewrite_attempted: NotRequired[bool]
+    retrieval_expanded: NotRequired[bool]
     search_query: NotRequired[str | None]
+    priority_passage: NotRequired[SearchHit]
     passages: NotRequired[list[SearchHit]]
     result: NotRequired[AnswerResult]
 
@@ -37,6 +42,7 @@ class QuestionState(TypedDict):
 class QuestionContext:
     retriever: PassageRetriever
     resources: ExitStack
+    starter_passages: Callable[[], list[SearchHit]] | None = None
     _client: OpenAI | None = field(default=None, init=False)
 
     def client(self) -> OpenAI:
@@ -45,30 +51,59 @@ class QuestionContext:
         return self._client
 
 
-def prepare_query(
-    state: QuestionState, runtime: Runtime[QuestionContext]
-) -> dict[str, str | None]:
-    query = None
+def model_search_query(state: QuestionState, runtime: Runtime[QuestionContext]) -> str:
+    return rewrite_query(
+        state["question"], runtime.context.client(), DEFAULT_MODEL,
+        history=state["history"], scope_hint=state.get("scope_hint"),
+    )
+
+
+def prepare_query(state: QuestionState, runtime: Runtime[QuestionContext]) -> dict:
+    if query := power_rule_query(state["question"]):
+        return {"search_query": query}
     if state["rewrite"] or state["history"]:
-        query = rewrite_query(
-            state["question"],
-            runtime.context.client(),
-            DEFAULT_MODEL,
-            history=state["history"],
-        )
-    return {"search_query": query}
+        return {"search_query": model_search_query(state, runtime), "rewrite_attempted": True}
+    return {"search_query": None}
+
+
+def retry_query(state: QuestionState, runtime: Runtime[QuestionContext]) -> dict:
+    query = state.get("search_query")
+    if not state.get("rewrite_attempted") and not power_rule_query(state["question"]):
+        query = model_search_query(state, runtime)
+    return {"search_query": query, "rewrite_attempted": True, "retrieval_expanded": True}
+
+
+def passage_key(hit: SearchHit) -> tuple[str, int | None, str]:
+    return hit["source"], hit["page"], hit["text"]
 
 
 def retrieve(
     state: QuestionState, runtime: Runtime[QuestionContext]
 ) -> dict[str, list[SearchHit]]:
+    limit = state["top_k"]
+    if state.get("retrieval_expanded"):
+        limit = min(20, max(limit * 2, 8))
     passages = retrieve_passages(
         runtime.context.retriever,
         state["question"],
-        state["top_k"],
+        limit,
         state["search_query"],
         history=state["history"],
     )
+    if state.get("retrieval_expanded") and runtime.context.starter_passages:
+        passages = [*runtime.context.starter_passages(), *passages]
+    if priority := state.get("priority_passage"):
+        other_passages = [hit for hit in passages if passage_key(hit) != passage_key(priority)]
+        passages = [priority, *other_passages[:limit - 1]]
+    if previous := state.get("passages"):
+        previous_ids = {passage_key(hit) for hit in previous}
+        if not any(passage_key(hit) not in previous_ids for hit in passages):
+            # The expanded query can return the same evidence. Avoid paying for an identical prompt.
+            return {"passages": []}
+        ordered = {}
+        for hit in [*passages[:state["top_k"]], *previous, *passages[state["top_k"]:]]:
+            ordered.setdefault(passage_key(hit), hit)
+        passages = list(ordered.values())[:limit]
     return {"passages": passages}
 
 
@@ -88,6 +123,12 @@ def answer(
     return {"result": generate_answer_result(prompt, runtime.context.client())}
 
 
+def route_after_answer(state: QuestionState) -> Literal["retry_query", "finished"]:
+    if not state["result"].supported and not state.get("retrieval_expanded"):
+        return "retry_query"
+    return "finished"
+
+
 def insufficient_evidence(_state: QuestionState) -> dict[str, AnswerResult]:
     return {"result": abstained_answer()}
 
@@ -97,11 +138,13 @@ question_builder = (
     .add_node("prepare_query", prepare_query)
     .add_node("retrieve", retrieve)
     .add_node("answer", answer)
+    .add_node("retry_query", retry_query)
     .add_node("insufficient_evidence", insufficient_evidence)
     .add_edge(START, "prepare_query")
     .add_edge("prepare_query", "retrieve")
     .add_conditional_edges("retrieve", route_on_passages)
-    .add_edge("answer", END)
+    .add_conditional_edges("answer", route_after_answer, {"retry_query": "retry_query", "finished": END})
+    .add_edge("retry_query", "retrieve")
     .add_edge("insufficient_evidence", END)
 )
 question_graph = question_builder.compile()
@@ -115,14 +158,20 @@ def run_question(
     history: list[ConversationTurn],
     rewrite: bool,
     hint_only: bool = False,
+    scope_hint: str | None = None,
+    priority_passage: SearchHit | None = None,
+    starter_passages: Callable[[], list[SearchHit]] | None = None,
     checkpoint_id: str | None = None,
 ) -> AnswerResult:
     """Run the graph with dependencies scoped to a single question."""
     inputs = QuestionState(
         question=question, top_k=top_k, history=history, rewrite=rewrite, hint_only=hint_only,
+        scope_hint=scope_hint,
     )
+    if priority_passage is not None:
+        inputs["priority_passage"] = priority_passage
     with ExitStack() as resources:
-        context = QuestionContext(retriever, resources)
+        context = QuestionContext(retriever, resources, starter_passages)
         if checkpoint_id is not None:
             return run_checkpointed(question_builder, checkpoint_id, inputs, context=context)["result"]
         return question_graph.invoke(inputs, context=context)["result"]

@@ -1,7 +1,8 @@
 """Local HTTP API and browser interface for TeachMe."""
 
 import logging
-from collections.abc import Callable
+from collections.abc import AsyncIterator, Callable
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Annotated, TypeVar, cast
 from uuid import UUID
@@ -10,7 +11,6 @@ from fastapi import Body, FastAPI, File, HTTPException, Response, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from openai import APIStatusError, OpenAIError
-from pydantic import BaseModel, Field
 
 from teachme.answer import AnswerResult, openai_error_message
 from teachme.conversations import (
@@ -23,8 +23,14 @@ from teachme.conversations import (
     load_conversation,
     submit_turn,
 )
-from teachme.exam_formats import SUBJECT_PATTERNS, curriculum, paper_plan
-from teachme.exam_models import ExamGrade, ExamPaper, ExamSelection, ExamSession, ExamSubmission
+from teachme.exam_formats import SUBJECT_PATTERNS, paper_plan
+from teachme.exam_models import (
+    ExamGrade,
+    ExamPaper,
+    ExamSelection,
+    ExamSession,
+    ExamSubmission,
+)
 from teachme.exam_papers import (
     ExamAlreadyMarked,
     ExamNotFound,
@@ -33,39 +39,29 @@ from teachme.exam_papers import (
     mark_exam,
     resume_exam,
 )
-from teachme.postgres_store import database
+from teachme.materials import DocumentCollection, list_document_collections
+from teachme.mcp_client import mcp_retrieval_lifespan
 from teachme.quiz_store import QuizAlreadyMarked, QuizNotFound
-from teachme.study_models import QuestionRequest, StudyRequest, StudyResult, TutorRequest
+from teachme.study_models import (
+    QuestionRequest,
+    StudyRequest,
+    StudyResult,
+    TutorRequest,
+)
 from teachme.study_workflow import StudyVerificationError, model_step, run_study
 from teachme.uploads import UploadResult, upload_document
 
 WEB_DIRECTORY = Path(__file__).with_name("web")
 logger = logging.getLogger(__name__)
 
-COLLECTION_LABELS = {
-    "sec-2027-a-math": "G3 Additional Mathematics",
-    "sec-2027-e-math": "G3 Mathematics",
-    "sec-2027-physics": "G3 Physics",
-    "sec-2027-chemistry": "G3 Chemistry",
-    "sec-2027-biology": "G3 Biology",
-}
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    async with mcp_retrieval_lifespan():
+        yield
 
 
-class SourceDocument(BaseModel):
-    source: str
-    pages: int
-    chunks: int
-
-
-class DocumentCollection(BaseModel):
-    id: str
-    label: str
-    chapters: list[str]
-    chapter_titles: dict[str, str] = Field(default_factory=dict)
-    documents: list[SourceDocument]
-
-
-app = FastAPI(title="TeachMe", description="Study questions, practice quizzes, and PDF uploads")
+app = FastAPI(title="TeachMe", description="Study questions, practice quizzes, and PDF uploads", lifespan=lifespan)
 app.mount("/assets", StaticFiles(directory=WEB_DIRECTORY), name="assets")
 
 
@@ -87,42 +83,10 @@ def exams_page() -> FileResponse:
 def list_documents() -> list[DocumentCollection]:
     """List the sources and chapter filters available for each collection."""
     try:
-        with database() as connection:
-            rows = connection.execute(
-                """
-                SELECT collection, source, count(DISTINCT page), count(*),
-                       array_agg(DISTINCT chapter) FILTER (WHERE chapter IS NOT NULL)
-                FROM teachme_chunks
-                GROUP BY collection, source
-                ORDER BY collection, source
-                """
-            ).fetchall()
+        return list_document_collections()
     except RuntimeError as error:
         logger.warning("Document database unavailable: %s", error)
         raise HTTPException(503, "The TeachMe database is unavailable.") from error
-
-    collections: dict[str, DocumentCollection] = {}
-    for collection, source, pages, chunks, chapters in rows:
-        if collection not in collections:
-            label = source if collection.startswith("pdf-") else collection
-            collections[collection] = DocumentCollection(
-                id=collection,
-                label=COLLECTION_LABELS.get(collection, label),
-                chapters=[],
-                documents=[],
-            )
-        item = collections[collection]
-        item.chapters = sorted(set(item.chapters).union(chapters or ()))
-        item.documents.append(SourceDocument(source=source, pages=pages, chunks=chunks))
-    for key, subject in curriculum().items():
-        item = collections.get(f"sec-2027-{key}")
-        if item is None:
-            continue
-        titles = subject["chapter_titles"]
-        known = [code for code in titles if code in item.chapters]
-        item.chapter_titles = {code: titles[code] for code in known}
-        item.chapters = [*known, *sorted(set(item.chapters) - set(known))]
-    return sorted(collections.values(), key=lambda item: item.label.casefold())
 
 
 @app.post("/documents")
@@ -179,17 +143,8 @@ def exam_formats() -> dict[str, dict[int, dict[str, int | str]]]:
         formats[subject] = {}
         for paper in (1, 2):
             plan = paper_plan(subject, paper)
-            optional = sum(slot.optional for slot in plan.slots)
-            if optional:
-                question_format = f"Answer {len(plan.slots) - optional + 1} of {len(plan.slots)} written questions"
-            elif plan.slots[0].kind == "mcq":
-                question_format = f"{len(plan.slots)} multiple-choice questions"
-            elif plan.slots[0].kind == "short answer":
-                question_format = f"{len(plan.slots)} short-answer questions"
-            else:
-                question_format = f"{len(plan.slots)} written questions"
             formats[subject][paper] = {
-                "format": question_format,
+                "format": plan.description,
                 "duration_minutes": plan.duration_minutes,
                 "marks": plan.max_marks,
             }

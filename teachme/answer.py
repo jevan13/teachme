@@ -7,7 +7,7 @@ from unicodedata import normalize
 
 from dotenv import load_dotenv
 from openai import APIConnectionError, APIStatusError, OpenAI, OpenAIError
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationInfo, field_validator
 
 from teachme.prompting import AnswerPrompt, PromptPassage, retrieve_prompt
 from teachme.query_rewriting import rewrite_query
@@ -15,7 +15,10 @@ from teachme.vector_search import DEFAULT_TOP_K
 from teachme.vector_store import add_retrieval_source
 
 DEFAULT_MODEL = "gpt-6-luna"
-INSUFFICIENT_EVIDENCE = "The retrieved passages do not provide enough information to answer."
+INSUFFICIENT_EVIDENCE = (
+    "I couldn't find an answer in the study notes. Try rephrasing your question "
+    "or checking the subject and chapter filters."
+)
 
 
 class SupportingExcerpt(BaseModel):
@@ -33,6 +36,12 @@ class AnswerResult(BaseModel):
     supported: bool
     answer: str
     citations: list[str]
+
+    @field_validator("answer")
+    @classmethod
+    def display_unsupported_answer(cls, answer: str, info: ValidationInfo) -> str:
+        # Apply the current wording to restored conversations as well as new answers.
+        return answer if info.data.get("supported") is not False else INSUFFICIENT_EVIDENCE
 
 
 def abstained_answer() -> AnswerResult:

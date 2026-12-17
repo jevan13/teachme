@@ -17,6 +17,12 @@ Local written papers award marks for supported results and short responses by su
 
 ## Student API
 
+With PostgreSQL running, launch the student app on its own from the repository root.
+
+```powershell
+.\.venv\Scripts\python.exe -m uvicorn teachme.api:app --reload --reload-dir teachme --host 127.0.0.1 --port 8000
+```
+
 The [student API docs](http://127.0.0.1:8000/docs) provide the request schemas while the app is running.
 
 | Endpoint | Purpose |
@@ -51,6 +57,12 @@ Open [TeachMe Admin](http://127.0.0.1:8001/docs) and use **Authorize** with the 
 
 Upload the test PDF and verify it stays out of search until published. Repeating the publish request should leave one collection. Select that collection in Chat and ask “What is the average velocity if the displacement is 20 m east in 4 s?” Expect **5 m/s east** with page 1 cited. Follow up with “Which quantity is divided by which?” Expect **displacement divided by elapsed time**. Unpublish it before deleting the saved file to verify both actions independently.
 
+## Query rewriting
+
+TeachMe maps common spellings of standalone power-rule questions to one search form. For example, “how to differentiate x^3” and “What is the derivative of x cubed?” search for the same differentiation rule. The answer prompt keeps the question as typed so the tutor can apply the retrieved rule to the original example.
+
+The web tutor uses the selected syllabus subject and chapter as hints when it asks the model to rewrite a query. If the first answer is unsupported, it searches once more within the same scope with a wider passage limit and includes the selected chapter’s starter notes when available. It combines new evidence with the original passages. If the retry finds the same evidence, TeachMe keeps the insufficient-evidence result. Successful earlier answers supply follow-up context, with the latest relevant turn taking precedence. The answer still needs a verified citation.
+
 ## CLI and retrieval
 
 Run these commands from the repository root using the app’s virtual environment.
@@ -82,7 +94,7 @@ $index = ".\indexes\physics-motion"
 & $python -m teachme.postgres_store migrate $index my-notes
 ```
 
-FAISS uses inner product on normalized vectors for cosine similarity. Keep `index.faiss` and `chunks.json` together. An identical PostgreSQL import is safe to repeat. Use a new collection name for changed content. To use another PostgreSQL server, set `TEACHME_DATABASE_URL` and run `teachme.postgres_store init` with a role that can create tables and enable pgvector.
+FAISS uses inner product on normalized vectors for cosine similarity. Keep `index.faiss` and `chunks.json` together. The optional FAISS build command creates its output directory on demand. An identical PostgreSQL import is safe to repeat. Use a new collection name for changed content. To use another PostgreSQL server, set `TEACHME_DATABASE_URL` and run `teachme.postgres_store init` with a role that can create tables and enable pgvector.
 
 ## Run tests and the benchmark
 

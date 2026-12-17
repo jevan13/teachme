@@ -7,7 +7,12 @@ from psycopg.types.json import Jsonb
 from pydantic import BaseModel
 
 from teachme.postgres_store import database
-from teachme.study_models import AutoStudyRequest, QuestionText, SearchScope, StudyResult
+from teachme.study_models import (
+    AutoStudyRequest,
+    QuestionText,
+    SearchScope,
+    StudyResult,
+)
 from teachme.study_workflow import run_study
 
 
@@ -80,7 +85,7 @@ def study_request(
             WHERE conversation_id = %s AND result IS NOT NULL
         )
         SELECT message ->> 'question', result ->> 'answer' FROM turns
-        WHERE result ? 'answer' AND position > COALESCE((
+        WHERE result ->> 'supported' = 'true' AND position > COALESCE((
             SELECT max(position) FROM turns
             WHERE (message ->> 'collection') IS DISTINCT FROM %s
                OR (message ->> 'chapter') IS DISTINCT FROM %s

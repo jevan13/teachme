@@ -5,7 +5,6 @@ from random import Random
 
 from teachme.local_exam_rubrics import Problem, algebra, number, problem, text
 
-
 Factory = Callable[[Random], Problem]
 
 
@@ -173,7 +172,8 @@ def sequence(rng: Random) -> Problem:
 def inequalities(rng: Random) -> Problem:
     a, b, n = rng.randint(2, 8), rng.randint(3, 16), rng.randint(4, 17)
     return problem(
-        f"An equipment hire costs \${b} upfront plus \${a} per hour. The budget is \${b+a*n+a-1}. Only whole hours can be booked.",
+        f"An equipment hire costs ${b} upfront plus ${a} per hour. "
+        f"The budget is ${b + a * n + a - 1}. Only whole hours can be booked.",
         algebra("Give the total cost for x hours in dollars.", f"{a}*x+{b}"),
         number("Find the maximum affordable whole number of hours.", n),
         number("Find the money left in dollars after booking the maximum hours.", a-1),

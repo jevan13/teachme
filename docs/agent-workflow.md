@@ -42,7 +42,7 @@ flowchart TD
     verifyMarks -->|Rejected| error
 ```
 
-The web chat opens the Exams tab for exam requests. The Exams tab calls separate endpoints to generate and mark whole-subject papers locally. Chapter-filtered exam generation uses AI and verifies each batch with up to two attempts.
+The web chat opens the Exams tab for exam requests. The Exams tab calls separate endpoints to generate and mark whole-subject papers locally. Chapter-filtered papers use AI for generation and marking. After two failed attempts, the workflow splits a rejected multi-question batch and checks each group separately.
 
 ## Tutor question-answering workflow
 
@@ -55,8 +55,10 @@ flowchart TD
     passages{Passages found?}
     answer[Generate an answer and check its cited excerpts]
     verified{Answer passes evidence checks?}
+    expanded{Search already widened?}
+    retry[Widen search and add chapter notes when available]
     respond([Return answer with citations])
-    fallback([Report insufficient evidence])
+    fallback([Suggest rephrasing or checking filters])
 
     tutor --> local
     local -->|Yes| respond
@@ -67,7 +69,10 @@ flowchart TD
     passages -->|No| fallback
     answer --> verified
     verified -->|Yes| respond
-    verified -->|No| fallback
+    verified -->|No| expanded
+    expanded -->|No| retry
+    retry --> retrieve
+    expanded -->|Yes| fallback
 ```
 
 Web chat turns use PostgreSQL checkpoints for the study workflow and the tutor’s question-answering workflow when it runs. PostgreSQL also stores completed conversations, verified quizzes, exam papers, and grades.

@@ -17,7 +17,6 @@ from teachme.query_rewriting import rewrite_query
 from teachme.vector_search import DEFAULT_TOP_K
 from teachme.vector_store import PassageRetriever, add_retrieval_source, open_retriever
 
-
 HISTORY_TURNS = 5
 
 
