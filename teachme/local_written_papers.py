@@ -48,7 +48,7 @@ def written_questions(
 def public_parts(parts: list[LocalRubricPart]) -> list[ExamPart]:
     return [
         ExamPart(id=label, prompt=part.prompt, marks=part.marks, kind=part.kind)
-        for label, part in zip(ascii_lowercase, parts)
+        for label, part in zip(ascii_lowercase, parts, strict=False)
     ]
 
 
@@ -57,7 +57,7 @@ def mark_parts(
 ) -> tuple[int, list[str]]:
     score = 0
     feedback = []
-    for label, part in zip(ascii_lowercase, parts):
+    for label, part in zip(ascii_lowercase, parts, strict=False):
         answer = answers.get(label)
         earned = part.marks if answer is not None and matches(part, answer) else 0
         if answer is None:

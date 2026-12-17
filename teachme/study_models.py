@@ -12,11 +12,17 @@ NonemptyText = Annotated[str, StringConstraints(strip_whitespace=True, min_lengt
 QuestionText = Annotated[NonemptyText, Field(max_length=4000)]
 
 
+CollectionID = Annotated[NonemptyText, Field(max_length=240)]
+ChapterID = Annotated[NonemptyText, Field(max_length=80)]
+SearchMode = Literal["semantic", "keyword", "hybrid"]
+ResultLimit = Annotated[int, Field(ge=1, le=20)]
+
+
 class SearchScope(BaseModel):
-    collection: Annotated[NonemptyText, Field(max_length=240)] | None = None
-    chapter: Annotated[NonemptyText, Field(max_length=80)] | None = None
-    mode: Literal["semantic", "keyword", "hybrid"] = "hybrid"
-    top_k: Annotated[int, Field(ge=1, le=20)] = 3
+    collection: CollectionID | None = None
+    chapter: ChapterID | None = None
+    mode: SearchMode = "hybrid"
+    top_k: ResultLimit = 3
     rerank: bool = False
 
 

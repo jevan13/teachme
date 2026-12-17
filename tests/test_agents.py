@@ -7,7 +7,7 @@ from unittest import TestCase
 from unittest.mock import Mock, patch
 from uuid import uuid4
 
-from teachme.answer import GroundedAnswer, abstained_answer
+from teachme.answer import AnswerResult, GroundedAnswer, abstained_answer
 from teachme.exam_models import ExamDefaults
 from teachme.prompting import format_passages
 from teachme.study_models import (
@@ -236,9 +236,25 @@ class AgentWorkflowTests(TestCase):
 
     def test_tutor_abstains_before_model_call_when_retrieval_is_empty(self) -> None:
         self.search.return_value = []
-        self.assertEqual(run_study(TutorRequest(action="ask", question="What does a catalyst do?")), abstained_answer())
+        result = run_study(TutorRequest(action="ask", question="What does a catalyst do?"))
+        self.assertFalse(result.supported)
+        self.assertEqual(result.citations, [])
+        self.assertEqual(
+            result.answer,
+            "I couldn't find an answer in the study notes. Try rephrasing your question "
+            "or checking the subject and chapter filters.",
+        )
         self.provider.responses.parse.assert_not_called()
         self.provider.responses.create.assert_not_called()
+
+    def test_saved_unsupported_reply_uses_current_wording(self) -> None:
+        previous = AnswerResult.model_validate({
+            "supported": False,
+            "answer": "The retrieved passages do not provide enough information to answer.",
+            "citations": [],
+        })
+
+        self.assertEqual(previous, abstained_answer())
 
     def test_tutor_abstains_when_the_proposed_citation_is_invented(self) -> None:
         fake = GROUNDED.model_copy(update={

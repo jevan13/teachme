@@ -8,7 +8,13 @@ from uuid import UUID
 
 from teachme.answer import SupportingExcerpt
 from teachme.prompting import PromptPassage
-from teachme.study_models import Criterion, CriterionFeedback, MarkResult, QuizDraft, StoredQuiz
+from teachme.study_models import (
+    Criterion,
+    CriterionFeedback,
+    MarkResult,
+    QuizDraft,
+    StoredQuiz,
+)
 
 AVERAGE_VELOCITY_TOPIC = re.compile(
     r"(?:calculat(?:e|ing)\s+)?(?:the\s+)?average\s+velocity"
@@ -17,6 +23,7 @@ AVERAGE_VELOCITY_TOPIC = re.compile(
     re.IGNORECASE,
 )
 AVERAGE_VELOCITY_PRACTICE = "average_velocity"
+AVERAGE_VELOCITY_MENTION = re.compile(r"\baverage\s+velocity\b", re.IGNORECASE)
 DISPLACEMENT_METRES = 60
 ELAPSED_SECONDS = 12
 DIRECTION = "east"

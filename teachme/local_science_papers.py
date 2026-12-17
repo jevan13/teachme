@@ -61,7 +61,7 @@ def chemistry_data(rng: Random) -> Problem:
         number("Find the mean rate over the first 10 s in cm³/s.", f"{v}/2"),
         number("Find the gas produced from 20 s to 30 s in cm³.", v),
         text("Which reactant was limiting when gas production stopped? Name the substance.", "calcium carbonate", "CaCO3"),
-        explain("Why does crushing an identical mass of chips increase the initial rate?", 
+        explain("Why does crushing an identical mass of chips increase the initial rate?",
                 "The surface area increases, so there are more frequent collisions.",
                 ("greater surface area", "larger surface area", "more surface area", "surface area increases"),
                 ("more frequent collisions", "higher collision frequency", "more collisions per second")),
@@ -77,7 +77,7 @@ def biology_data(rng: Random) -> Problem:
         number("Find the percentage decrease between 10 cm and 20 cm.", 50),
         number("At the observed rate, how many bubbles are expected in three minutes at 30 cm?", 3*v),
         text("Name the gas released by photosynthesis in these bubbles.", "oxygen", "O2"),
-        explain("Why should the water temperature be controlled?", 
+        explain("Why should the water temperature be controlled?",
                 "Temperature affects the rate of photosynthesis, so changing it would confound the test.",
                 ("temperature", "heat"), ("affects photosynthesis", "affects the rate", "affects enzyme activity", "changes the rate")),
     )

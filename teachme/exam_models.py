@@ -63,8 +63,11 @@ PartAnswers = Annotated[dict[PartID, WrittenAnswer], Field(min_length=1, max_len
 ExamAnswer = WrittenAnswer | PartAnswers
 
 
+ExamAnswers = Annotated[dict[int, ExamAnswer], Field(min_length=1, max_length=40)]
+
+
 class ExamSubmission(BaseModel):
-    answers: Annotated[dict[int, ExamAnswer], Field(min_length=1, max_length=40)]
+    answers: ExamAnswers
 
 
 class ExamQuestionMark(BaseModel):

@@ -220,10 +220,7 @@ def import_collection(
 
     metadata = [(chunk["source"], chunk["page"], chunk["text"]) for chunk in chunks]
     chapters = [chunk.get("chapter") for chunk in chunks]
-    identity = [model, metadata, chapters] if any(chapters) else [model, metadata]
-    fingerprint = hashlib.sha256(json.dumps(identity).encode("utf-8"))
-    fingerprint.update(vectors.tobytes())
-    digest = fingerprint.hexdigest()
+    digest = collection_fingerprint(model, metadata, chapters, vectors)
 
     with database() as connection:
         register_vector(connection)
@@ -259,6 +256,71 @@ def import_collection(
                     )
                 ),
             )
+    return len(chunks)
+
+
+def collection_fingerprint(
+    model: str, metadata: Sequence[tuple[str, int | None, str]], chapters: Sequence[str | None],
+    vectors: np.ndarray,
+) -> str:
+    identity = [model, metadata, chapters] if any(chapters) else [model, metadata]
+    fingerprint = hashlib.sha256(json.dumps(identity).encode("utf-8"))
+    fingerprint.update(vectors.astype("<f4", copy=False).tobytes())
+    return fingerprint.hexdigest()
+
+
+def refresh_starter_passages(
+    name: str, model: str, source_prefix: str, chunks: Sequence[ChapterPassage], vectors: np.ndarray,
+) -> int:
+    """Refresh one syllabus collection's managed starter notes in a single transaction."""
+    if not name.startswith("sec-2027-") or not source_prefix.startswith("TeachMe starter notes ("):
+        raise ValueError("Starter-note refresh requires a managed syllabus collection.")
+    metadata = [(item["source"], item["page"], item["text"], item["chapter"]) for item in chunks]
+    if any(not source.startswith(source_prefix) for source, _, _, _ in metadata):
+        raise ValueError("The refresh includes a source outside the managed starter notes.")
+    vectors = np.asarray(vectors, dtype="<f4")
+    if vectors.shape != (len(chunks), DIMENSIONS) or not np.isfinite(vectors).all() or not np.allclose(
+        np.linalg.norm(vectors, axis=1), 1.0, atol=1e-5,
+    ):
+        raise ValueError("Starter notes need one finite, normalized embedding per passage.")
+    with database() as connection:
+        register_vector(connection)
+        collection = connection.execute(
+            "SELECT model FROM teachme_collections WHERE name = %s FOR UPDATE", (name,),
+        ).fetchone()
+        if collection != (model,):
+            raise ValueError(f"Build the existing syllabus collection {name!r} with {model} first.")
+        rows = connection.execute(
+            "SELECT position, source, page, text, chapter, embedding::real[] FROM teachme_chunks "
+            "WHERE collection = %s ORDER BY position", (name,),
+        ).fetchall()
+        current = [row[1:5] for row in rows if row[1].startswith(source_prefix)]
+        if current == metadata:
+            return len(chunks)
+        remaining = [row for row in rows if not row[1].startswith(source_prefix)]
+        if not remaining and not chunks:
+            raise ValueError(f"The refresh would leave {name!r} empty.")
+        first_position = remaining[-1][0] + 1 if remaining else 0
+        connection.execute(
+            "DELETE FROM teachme_chunks WHERE collection = %s AND starts_with(source, %s)", (name, source_prefix),
+        )
+        with connection.cursor() as cursor:
+            cursor.executemany(
+                """
+                INSERT INTO teachme_chunks (collection, position, source, page, text, chapter, embedding)
+                VALUES (%s, %s, %s, %s, %s, %s, %s)
+                """, (
+                    (name, position, *item, vector)
+                    for position, (item, vector) in enumerate(zip(metadata, vectors, strict=True), first_position)
+                ),
+            )
+        actual = [row[1:5] for row in remaining] + metadata
+        actual_vectors = np.vstack([*(row[5] for row in remaining), *vectors])
+        fingerprint = collection_fingerprint(
+            model, [(source, page, value) for source, page, value, _ in actual],
+            [chapter for _, _, _, chapter in actual], actual_vectors,
+        )
+        connection.execute("UPDATE teachme_collections SET fingerprint = %s WHERE name = %s", (fingerprint, name))
     return len(chunks)
 
 

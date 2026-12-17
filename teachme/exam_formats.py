@@ -47,6 +47,18 @@ class PaperPlan:
     instructions: tuple[str, ...]
 
     @property
+    def description(self) -> str:
+        count = len(self.slots)
+        optional = sum(slot.optional for slot in self.slots)
+        if optional:
+            return f"Answer {count - optional + 1} of {count} written questions"
+        if self.slots[0].kind == "mcq":
+            return f"{count} multiple-choice questions"
+        if self.slots[0].kind == "short answer":
+            return f"{count} short-answer questions"
+        return f"{count} written questions"
+
+    @property
     def max_marks(self) -> int:
         compulsory = sum(slot.marks for slot in self.slots if not slot.optional)
         return compulsory + max((slot.marks for slot in self.slots if slot.optional), default=0)

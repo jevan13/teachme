@@ -9,12 +9,19 @@ from typing import TypedDict
 from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
 
+import numpy as np
 import pymupdf
 from sentence_transformers import SentenceTransformer
 
 from teachme.chunking import chunk_text
 from teachme.embeddings import MODEL_NAME
-from teachme.postgres_store import ChapterPassage, import_collection, initialize
+from teachme.postgres_store import (
+    DIMENSIONS,
+    ChapterPassage,
+    import_collection,
+    initialize,
+    refresh_starter_passages,
+)
 
 
 class Subject(TypedDict):
@@ -27,6 +34,7 @@ class Subject(TypedDict):
     syllabus: str
     notes_url: str
     notes: dict[str, list[str]]
+    chapter_titles: dict[str, str]
 
 
 MATH_TOPIC = re.compile(r"^([ANGCS]\d)\s*\n((?:[^\n]+\n){1,4}?)(?=\s*\u2022)", re.M)
@@ -134,13 +142,34 @@ def download_source(url: str, path: Path) -> None:
     path.write_bytes(content)
 
 
+def starter_passages(subject: Subject, notes: dict[str, str], titles: dict[str, str]) -> list[ChapterPassage]:
+    passages: list[ChapterPassage] = []
+    for chapter, text in notes.items():
+        if chapter not in titles:
+            raise ValueError(f"Unknown starter-notes chapter {subject['code']} {chapter}.")
+        add_segment(passages, f"TeachMe starter notes ({subject['code']} {chapter})", None, chapter, text)
+    return passages
+
+
+def chapter_chunks(passages: list[ChapterPassage], titles: dict[str, str]) -> list[ChapterPassage]:
+    return [
+        {**passage, "text": f"{titles[passage['chapter']]}\n{text}"}
+        for passage in passages
+        for text in chunk_text(passage["text"], chunk_size=75, overlap=12)
+    ]
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "directory", type=Path, help="Folder containing the SEC G3 source files"
     )
-    parser.add_argument(
+    action = parser.add_mutually_exclusive_group()
+    action.add_argument(
         "--inspect", action="store_true", help="Show the validated topic map"
+    )
+    action.add_argument(
+        "--refresh-starter-notes", action="store_true", help="Refresh only managed starter notes in existing collections"
     )
     parser.add_argument(
         "--download", action="store_true", help="Fetch any missing source files"
@@ -157,6 +186,17 @@ def main() -> None:
         initialize()
     model = None if args.inspect else SentenceTransformer(MODEL_NAME)
     for key, subject in manifest.items():
+        if args.refresh_starter_notes:
+            titles = subject["chapter_titles"]
+            chunks = chapter_chunks(starter_passages(subject, extra.get(key, {}), titles), titles)
+            vectors = model.encode(
+                [chunk["text"] for chunk in chunks], normalize_embeddings=True, show_progress_bar=False,
+            ) if chunks else np.empty((0, DIMENSIONS), dtype=np.float32)
+            count = refresh_starter_passages(
+                f"sec-2027-{key}", MODEL_NAME, f"TeachMe starter notes ({subject['code']} ", chunks, vectors,
+            )
+            print(f"{subject['code']} {subject['name']}: {count} starter-note chunks.", flush=True)
+            continue
         filename = Path(urlsplit(subject["syllabus"]).path).name
         syllabus = args.directory / filename
         notes = args.directory / f"o-level-{key}.html"
@@ -165,16 +205,7 @@ def main() -> None:
             download_source(subject["notes_url"], notes)
         titles, official = syllabus_passages(syllabus, subject)
         revision = revision_passages(notes, subject, titles)
-        for chapter, text in extra.get(key, {}).items():
-            if chapter not in titles:
-                raise ValueError(f"Unknown starter-notes chapter {key} {chapter}.")
-            add_segment(
-                revision,
-                f"TeachMe starter notes ({subject['code']} {chapter})",
-                None,
-                chapter,
-                text,
-            )
+        revision.extend(starter_passages(subject, extra.get(key, {}), titles))
 
         coverage = {passage["chapter"] for passage in revision}
         if coverage != titles.keys():
@@ -189,11 +220,7 @@ def main() -> None:
                 print(f"  {code} {title}")
             continue
 
-        chunks: list[ChapterPassage] = []
-        for passage in [*official, *revision]:
-            title = titles[passage["chapter"]]
-            for text in chunk_text(passage["text"], chunk_size=75, overlap=12):
-                chunks.append({**passage, "text": f"{title}\n{text}"})
+        chunks = chapter_chunks([*official, *revision], titles)
         vectors = model.encode(
             [chunk["text"] for chunk in chunks],
             normalize_embeddings=True,
