@@ -29,7 +29,7 @@ TeachMe is a study assistant for Singapore’s SEC G3 examinations. Ask question
 
 | Feature | What students or admins can do |
 | --- | --- |
-| **Cited tutoring** | Ask questions across 74 chapters. TeachMe filters notes, rewrites queries, can widen retrieval once, and verifies quoted evidence before showing citations. |
+| **Cited tutoring** | Ask questions about indexed chapters. TeachMe filters notes, rewrites queries, can widen retrieval once, and verifies quoted evidence before showing citations. |
 | **Practice quizzes** | Request a topic, get a hint, and receive marks checked against a saved rubric. |
 | **Practice papers** | Generate and mark all ten whole-subject papers locally. The API also supports AI-generated chapter papers with verified marking. |
 | **Saved progress** | Reopen conversations, exam drafts, and grades. Resend an interrupted chat turn to resume it from its checkpoint. |
@@ -95,10 +95,10 @@ if (-not (Test-Path .env.postgres)) {
 
 docker compose --env-file .env.postgres up -d --wait
 & $python -m teachme.postgres_store init
-& $python -m teachme.sec_corpus .\data\sec-g3-2027 --download
+& $python -m teachme.sec_corpus .\data\sec-g3-2027
 ```
 
-The corpus command downloads the mapped sources and embedding model. For an existing database, use `--refresh-starter-notes` to apply bundled notes updates. [Corpus guide](data/sec-g3-2027/README.md)
+The corpus command indexes the bundled TeachMe starter notes. The first run may download the embedding model. Use a fresh database for a public demo. For an existing database, `--refresh-starter-notes` updates the bundled notes alongside any material already indexed. [Corpus guide](data/sec-g3-2027/README.md)
 
 Add `OPENAI_API_KEY=your_openai_api_key_here` to a local `.env` file for AI tutoring, general quizzes, and AI marking. Whole-subject papers and the average-velocity quiz can run without OpenAI credits. The quiz uses the indexed Physics notes.
 
@@ -113,10 +113,9 @@ Open [Chat](http://127.0.0.1:8000/), [Exams](http://127.0.0.1:8000/exams), or [A
 ## Testing and evaluation
 
 - **64 automated tests passed**, including MCP, query recovery, chapter-paper verification, friendly fallback wording, and PostgreSQL persistence checks. [Current automated and live test results](tests/release-test-results.md)
-- **Hybrid search reached 11/15 at Hit@3** on the labelled retrieval set. The report compares it with keyword, semantic, and reranked search. [Benchmark results](tests/release-test-results.md#labelled-retrieval-benchmark)
+- **Hybrid search reached 11/15 at Hit@3** on the earlier extended corpus. That benchmark requires its labelled source passages. [Benchmark results](tests/release-test-results.md#labelled-retrieval-benchmark)
 
 ```powershell
 $env:TEACHME_TEST_POSTGRES = "1"
 & $python -m unittest discover -s tests -v
-& $python -m teachme.benchmark --top-k 3
 ```

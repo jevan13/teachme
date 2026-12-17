@@ -106,7 +106,7 @@ Remove-Item Env:\TEACHME_TEST_POSTGRES
 & $python -m teachme.benchmark --top-k 3
 ```
 
-The PostgreSQL tests remove their own chat, quiz, and checkpoint records. The benchmark uses [15 labelled questions](../data/sec-g3-2027/retrieval-benchmark.json) and reports Hit@1, Hit@k, and MRR@k. Add `--profile hybrid --profile hybrid-rerank` to compare those profiles or `--json` for individual results. [Agent test log](../tests/agent-test-results.md)
+The PostgreSQL tests remove their own chat, quiz, and checkpoint records. The [15-question benchmark](../data/sec-g3-2027/retrieval-benchmark.json) requires the labelled passages from the extended local corpus. It reports Hit@1, Hit@k, and MRR@k. Add `--profile hybrid --profile hybrid-rerank` to compare those profiles or `--json` for individual results. [Agent test log](../tests/agent-test-results.md)
 
 ## Stop local services
 
