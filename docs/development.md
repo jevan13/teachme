@@ -40,13 +40,11 @@ Start PostgreSQL using the [setup instructions](../README.md#run-locally) and ru
 
 ```powershell
 $python = ".\.venv\Scripts\python.exe"
-if (-not (Test-Path .env.admin)) {
-    & $python -c "from pathlib import Path; from secrets import token_urlsafe; Path('.env.admin').write_text('TEACHME_ADMIN_TOKEN=' + token_urlsafe(32), encoding='ascii')"
-}
+& $python -m teachme.config
 & $python -m uvicorn teachme.admin_api:app --host 127.0.0.1 --port 8001
 ```
 
-Open [TeachMe Admin](http://127.0.0.1:8001/docs) and use **Authorize** with the token in `.env.admin`. The student app accepts PDFs up to 20 MB. Publishing requires a readable text layer. Use the [test PDF](../tests/fixtures/teachme-integration-test.pdf) to verify the workflow.
+Open [TeachMe Admin](http://127.0.0.1:8001/docs) and use **Authorize** with `TEACHME_ADMIN_TOKEN` from the project’s `.env`. The student app accepts PDFs up to 20 MB. Publishing requires a readable text layer. Use the [test PDF](../tests/fixtures/teachme-integration-test.pdf) to verify the workflow.
 
 | Endpoint | Purpose |
 | --- | --- |
@@ -60,6 +58,12 @@ Upload the test PDF and verify it stays out of search until published. Repeating
 ## Query rewriting
 
 TeachMe maps common spellings of standalone power-rule questions to one search form. For example, “how to differentiate x^3” and “What is the derivative of x cubed?” search for the same differentiation rule. The answer prompt keeps the question as typed so the tutor can apply the retrieved rule to the original example.
+
+## Inspect a study turn in Langfuse
+
+Set `LANGFUSE_TRACING_ENABLED=true` in `.env` alongside the Langfuse project credentials, then start or restart TeachMe. Open **Tracing → Observations** in the Langfuse project and find `teachme-study-turn`. Its child observations show the steps the workflow actually ran, such as supervisor routing, query rewriting, retrieval, and answer generation.
+
+For a grounded example, ask “How do I differentiate x^3?” with all subjects selected. Then try it in a new chat scoped to an unrelated Biology chapter. Compare the retrieval count, whether the search widened, and the answer verification outcome. The trace records control-flow labels, counts, elapsed time, model names, and token usage. Student messages, prompts, retrieved text, answers, credentials, and exception messages stay out of the exported observations.
 
 The web tutor uses the selected syllabus subject and chapter as hints when it asks the model to rewrite a query. If the first answer is unsupported, it searches once more within the same scope with a wider passage limit and includes the selected chapter’s starter notes when available. It combines new evidence with the original passages. If the retry finds the same evidence, TeachMe keeps the insufficient-evidence result. Successful earlier answers supply follow-up context, with the latest relevant turn taking precedence. The answer still needs a verified citation.
 
@@ -122,6 +126,6 @@ Get-CimInstance Win32_Process -Filter "ProcessId = <PID>" |
 For a confirmed background TeachMe listener, use `taskkill /PID <PID> /T /F`. Then stop PostgreSQL while preserving its data.
 
 ```powershell
-docker compose --env-file .env.postgres stop postgres
-docker compose --env-file .env.postgres ps -a
+docker compose stop postgres
+docker compose ps -a
 ```

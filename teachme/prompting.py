@@ -8,6 +8,7 @@ from typing import TypedDict
 
 from teachme.pdf_ingestion import PDFPage
 from teachme.query_rewriting import local_search_query
+from teachme.question_trace import record_context
 from teachme.vector_search import DEFAULT_TOP_K, SearchHit
 from teachme.vector_store import (
     DEFAULT_SEARCH_MODE,
@@ -126,8 +127,11 @@ def retrieve_passages(
         else:
             passages = retriever.search(question, top_k, search_query=search_query)
         if passages:
+            record_context("retrieval", search_query, passages)
             return passages
-    return retriever.search(question, top_k)
+    passages = retriever.search(question, top_k)
+    record_context("retrieval", question, passages)
+    return passages
 
 
 def retrieve_prompt(

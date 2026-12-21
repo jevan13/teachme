@@ -39,7 +39,7 @@ class CorpusBuildTests(TestCase):
         self.assertEqual(save.call_count, 5)
         passages = [chunk for call in save.call_args_list for chunk in call.args[2]]
         self.assertTrue(all(chunk["source"].startswith("TeachMe starter notes (") for chunk in passages))
-        self.assertEqual(len({(chunk["source"], chunk["chapter"]) for chunk in passages}), 45)
+        self.assertEqual(len({(chunk["source"], chunk["chapter"]) for chunk in passages}), 74)
         kinematics = [chunk for chunk in passages if chunk["source"] == "TeachMe starter notes (K323 02)"]
         self.assertIsNotNone(find_velocity_evidence(format_passages(kinematics)))
 

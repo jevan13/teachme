@@ -1,0 +1,41 @@
+{
+  "unanswerable": [
+    {"id":"missing-direction","question":"I walked 20 m in 4 s, but no direction or route is given. What was my exact average velocity vector?","reason":"Distance and time alone do not determine displacement or direction."},
+    {"id":"missing-circuit","question":"What is the exact current in the resistor in my circuit? I have not given you the voltage, resistance, or diagram.","reason":"The supplied circuit information is insufficient."},
+    {"id":"missing-curve","question":"The derivative is 6x. What is the unique equation of the original curve if no point or initial condition has been supplied?","reason":"The integration constant cannot be determined."},
+    {"id":"missing-exam","question":"What is the exact text of Question 8 on my school's unpublished 2027 biology mock exam?","reason":"An unpublished third-party exam is absent from the corpus."},
+    {"id":"missing-homework","question":"What final grade did my teacher give me for last night's chemistry homework?","reason":"The student's personal grade is absent from the corpus."},
+    {"id":"missing-table","question":"What is the median of the 17 scores in my worksheet? I have not included the scores.","reason":"The data needed to calculate the median were not given."},
+    {"id":"missing-graph","question":"What is the precise shortest wavelength on the spectrum graph in my notebook? I have not uploaded the graph.","reason":"The individual graph and its scale are absent."},
+    {"id":"missing-genotype","question":"An organism shows a dominant trait. What is its exact genotype if there is no cross or family information?","reason":"Both homozygous dominant and heterozygous individuals can show the trait."}
+  ],
+  "routes": [
+    {"id":"plain-explanation","request":{"question":"Explain how a catalyst works."},"expected":"ask"},
+    {"id":"bare-topic","request":{"question":"quadratic equations"},"expected":"ask"},
+    {"id":"revision-not-a-quiz","request":{"question":"Explain osmosis so I can prepare for my test."},"expected":"ask"},
+    {"id":"quiz-explicit","request":{"question":"Quiz me on food chains"},"expected":"start_quiz"},
+    {"id":"quiz-implicit","request":{"question":"Can you check my understanding of osmosis with a practice question?"},"expected":"start_quiz"},
+    {"id":"quiz-no-topic","request":{"question":"Quiz me"},"expected":"clarify"},
+    {"id":"quiz-topic-reply","request":{"question":"wave speed","awaiting_quiz_topic":true},"expected":"start_quiz"},
+    {"id":"quiz-follow-up","request":{"question":"Test me on what we just covered","history":[{"question":"What is the power rule?","answer":"Differentiate ax^n to obtain anx^(n−1)."}]},"expected":"start_quiz","topic_contains":"power"},
+    {"id":"hint-without-quiz","request":{"question":"Give me a hint"},"expected":"clarify"},
+    {"id":"hint-with-quiz","request":{"question":"Give me a hint","quiz_id":"2fcfd893-1781-457d-b924-fe885175ab4f"},"expected":"hint"},
+    {"id":"exam-with-subject","request":{"question":"Create an exam for Physics Paper 2"},"expected":"create_exam"},
+    {"id":"exam-without-subject","request":{"question":"Create an exam Paper 1"},"expected":"clarify"}
+  ],
+  "quizzes": [
+    {"id":"calculus","collection":"sec-2027-a-math","chapter":"C1","topic":"Differentiate a polynomial term using the power rule"},
+    {"id":"percentages","collection":"sec-2027-e-math","chapter":"N3","topic":"Find an original price after a percentage discount"},
+    {"id":"velocity","collection":"sec-2027-physics","chapter":"02","topic":"Average velocity using displacement and time"},
+    {"id":"rate","collection":"sec-2027-chemistry","chapter":"10","topic":"Explain the effect of surface area on reaction rate"},
+    {"id":"osmosis","collection":"sec-2027-biology","chapter":"02","topic":"Predict whether water enters or leaves cells by osmosis"}
+  ],
+  "marking": [
+    {"id":"velocity-full","prompt":"A person moves 20 m east in 4 s. Give their average velocity.","model_answer":"5 m/s east.","criteria":[{"description":"Correct magnitude with unit, 5 m/s.","marks":1},{"description":"Correct direction, east.","marks":1}],"submission":"5 m/s east","reference":[1,1]},
+    {"id":"velocity-sign","prompt":"A person moves 20 m east in 4 s. Give their average velocity.","model_answer":"5 m/s east.","criteria":[{"description":"Correct magnitude with unit, 5 m/s.","marks":1},{"description":"Correct direction, east.","marks":1}],"submission":"5 m/s west","reference":[1,0]},
+    {"id":"velocity-unit","prompt":"A person moves 20 m east in 4 s. Give their average velocity.","model_answer":"5 m/s east.","criteria":[{"description":"Correct magnitude with unit, 5 m/s.","marks":1},{"description":"Correct direction, east.","marks":1}],"submission":"5 km/h east","reference":[0,1]},
+    {"id":"catalyst-paraphrase","prompt":"Explain how a catalyst speeds up a reaction.","model_answer":"It provides an alternative pathway with lower activation energy.","criteria":[{"description":"Provides an alternative reaction pathway.","marks":1},{"description":"The activation energy is lower.","marks":1}],"submission":"It offers another route with a lower energy barrier for the reaction.","reference":[1,1]},
+    {"id":"catalyst-incorrect","prompt":"Explain how a catalyst speeds up a reaction.","model_answer":"It provides an alternative pathway with lower activation energy.","criteria":[{"description":"Provides an alternative reaction pathway.","marks":1},{"description":"The activation energy is lower.","marks":1}],"submission":"It makes the reaction give out more heat.","reference":[0,0]},
+    {"id":"osmosis-partial","prompt":"State what moves and what type of membrane it crosses in osmosis.","model_answer":"Water crosses a partially permeable membrane.","criteria":[{"description":"Water moves.","marks":1},{"description":"The membrane is partially permeable.","marks":1}],"submission":"Water crosses a membrane.","reference":[1,0]}
+  ]
+}

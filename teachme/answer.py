@@ -9,8 +9,10 @@ from dotenv import load_dotenv
 from openai import APIConnectionError, APIStatusError, OpenAI, OpenAIError
 from pydantic import BaseModel, ValidationInfo, field_validator
 
+from teachme.observability import observation, openai_usage
 from teachme.prompting import AnswerPrompt, PromptPassage, retrieve_prompt
 from teachme.query_rewriting import rewrite_query
+from teachme.question_trace import record_citations
 from teachme.vector_search import DEFAULT_TOP_K
 from teachme.vector_store import add_retrieval_source
 
@@ -71,9 +73,11 @@ def generate_answer_result(
     if not passages:
         return abstained_answer()
 
-    response = client.responses.parse(
-        model=model, store=False, text_format=GroundedAnswer, **prompt
-    )
+    with observation("openai-answer", "generation", model=model):
+        response = client.responses.parse(
+            model=model, store=False, text_format=GroundedAnswer, **prompt
+        )
+        openai_usage(response)
     result = response.output_parsed
     if result is None or not result.supported or not result.evidence:
         return abstained_answer()
@@ -97,6 +101,7 @@ def verify_citations(
 ) -> list[str]:
     """Return citations only when every supplied quote appears in its named passage."""
     citations: dict[str, None] = {}
+    verified = []
     for excerpt in evidence:
         if not 1 <= excerpt.passage_id <= len(passages):
             return []
@@ -105,6 +110,8 @@ def verify_citations(
         if not quote or quote not in normalized_excerpt(passage["text"]):
             return []
         citations[passage["citation"]] = None
+        verified.append({"citation": passage["citation"], "quote": excerpt.quote, "text": passage["text"]})
+    record_citations(verified)
     return list(citations)
 
 

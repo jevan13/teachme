@@ -134,7 +134,9 @@ def starter_passages(subject: Subject, notes: dict[str, str], titles: dict[str, 
     for chapter, text in notes.items():
         if chapter not in titles:
             raise ValueError(f"Unknown starter-notes chapter {subject['code']} {chapter}.")
-        add_segment(passages, f"TeachMe starter notes ({subject['code']} {chapter})", None, chapter, text)
+        source = f"TeachMe starter notes ({subject['code']} {chapter})"
+        for paragraph in text.split("\n\n"):
+            add_segment(passages, source, None, chapter, paragraph)
     return passages
 
 

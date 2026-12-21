@@ -6,7 +6,7 @@ services:
     environment:
       POSTGRES_DB: teachme
       POSTGRES_USER: teachme
-      POSTGRES_PASSWORD: ${TEACHME_POSTGRES_PASSWORD:?Set TEACHME_POSTGRES_PASSWORD in .env.postgres}
+      POSTGRES_PASSWORD: ${TEACHME_POSTGRES_PASSWORD:?Set TEACHME_POSTGRES_PASSWORD in .env}
     ports:
       - "127.0.0.1:55432:5432"
     volumes:

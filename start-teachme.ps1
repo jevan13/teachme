@@ -6,9 +6,6 @@ $python = Join-Path $PSScriptRoot '.venv\Scripts\python.exe'
 if (-not (Test-Path -LiteralPath $python -PathType Leaf)) {
     throw 'Create the TeachMe virtual environment and install requirements.txt first. See README.md.'
 }
-if (-not (Test-Path -LiteralPath (Join-Path $PSScriptRoot '.env.postgres') -PathType Leaf)) {
-    throw 'Create .env.postgres using the local setup steps in README.md.'
-}
 $docker = (Get-Command docker.exe -ErrorAction Stop).Source
 $npx = (Get-Command npx.cmd -ErrorAction Stop).Source
 
@@ -45,17 +42,15 @@ try {
         }
     }
 
-    $compose = @('compose', '--env-file', '.env.postgres')
+    & $python -m teachme.config
+    if ($LASTEXITCODE -ne 0) { throw 'Could not set up .env.' }
+
+    $compose = @('compose')
     $running = & $docker @compose ps -q --status running postgres
     if ($LASTEXITCODE -ne 0) { throw 'Docker Compose is unavailable. Check that Docker Desktop is running.' }
     $startedPostgres = -not [bool]$running
     & $docker @compose up -d --wait postgres
     if ($LASTEXITCODE -ne 0) { throw 'PostgreSQL did not start.' }
-
-    if (-not (Test-Path -LiteralPath '.env.admin')) {
-        & $python -c "from pathlib import Path; from secrets import token_urlsafe; Path('.env.admin').write_text('TEACHME_ADMIN_TOKEN=' + token_urlsafe(32), encoding='ascii')"
-        if ($LASTEXITCODE -ne 0) { throw 'Could not create .env.admin.' }
-    }
 
     $logs = Join-Path $PSScriptRoot 'output\launcher'
     New-Item -ItemType Directory -Path $logs -Force | Out-Null

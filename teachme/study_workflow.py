@@ -21,8 +21,10 @@ from teachme.exam_models import ExamDefaults, ExamSelection, ExamSubjectNeeded
 from teachme.exam_papers import generate_paper
 from teachme.materials import chapter_starter_passages
 from teachme.mcp_client import material_retriever
+from teachme.observability import observation, openai_usage, study_trace, traced_step, update_observation
 from teachme.prompting import ConversationTurn, PromptPassage, format_passages
 from teachme.query_rewriting import search_scope_hint
+from teachme.question_trace import record_context
 from teachme.question_workflow import run_question
 from teachme.quiz_store import (
     load_attempt,
@@ -103,7 +105,7 @@ Output = TypeVar("Output", bound=BaseModel)
 def model_step(schema: type[Output], instructions: str, content: dict[str, object]) -> Output:
     """Get one structured draft or verification decision from OpenAI."""
     try:
-        with create_client() as client:
+        with observation("openai-study-step", "generation", model=DEFAULT_MODEL), create_client() as client:
             response = client.responses.parse(
                 model=DEFAULT_MODEL,
                 store=False,
@@ -111,6 +113,7 @@ def model_step(schema: type[Output], instructions: str, content: dict[str, objec
                 instructions=UNTRUSTED_INPUT + instructions,
                 input=json.dumps(content),
             )
+            openai_usage(response)
     except ValidationError as error:
         raise StudyVerificationError("TeachMe could not verify the generated result.") from error
     if response.output_parsed is None:
@@ -127,6 +130,7 @@ def supervise(state: StudyState) -> Literal["ask", "start_quiz", "submit_answer"
     return state["request"].action
 
 
+@traced_step("supervisor-routing", "agent")
 def classify_request(state: StudyState) -> dict[str, StudyRequest | StudyResult | ExamSelection | bool]:
     request = state["request"]
     assert isinstance(request, AutoStudyRequest)
@@ -136,6 +140,7 @@ def classify_request(state: StudyState) -> dict[str, StudyRequest | StudyResult 
         and not any(pattern.search(message) for pattern in (EXPLANATION_REQUEST, HINT_REQUEST, QUIZ_REQUEST))
     )
     if EXAM_COMMAND.search(message) or pending_subject:
+        update_observation(output={"intent": "create_exam", "method": "rule"})
         paper = requested_paper(message, request.pending_exam_paper or 1)
         if paper not in (1, 2):
             raise ValueError("Choose Paper 1 or Paper 2 for a written exam. Science Paper 3 is practical.")
@@ -154,7 +159,9 @@ def classify_request(state: StudyState) -> dict[str, StudyRequest | StudyResult 
         return {"paper_request": ExamSelection(subject=subject, paper=paper, chapter=chapter)}
 
     decision = rule_based_route(request)
+    method = "rule"
     if decision is None:
+        method = "model"
         quiz_question = load_quiz_context(request.quiz_id)[0] if request.quiz_id else None
         decision = model_step(
             RouteDecision,
@@ -169,6 +176,7 @@ def classify_request(state: StudyState) -> dict[str, StudyRequest | StudyResult 
                 "awaiting_quiz_topic": request.awaiting_quiz_topic,
             },
         )
+    update_observation(output={"intent": decision.intent, "method": method, "topic_found": bool(decision.topic)})
     if decision.intent == "start_quiz":
         topic = (decision.topic or "").strip()
         if not topic or len(topic) > 4000:
@@ -253,6 +261,7 @@ def tutor(state: StudyState) -> dict[str, StudyResult]:
         passages = format_passages(hits)
         if evidence := find_velocity_evidence(passages):
             if formula_question:
+                record_context("direct_answer", VELOCITY_FORMULA_QUERY, [hits[evidence.passage_id - 1]])
                 return {"result": AnswerResult(
                     supported=True,
                     answer="Velocity is displacement divided by elapsed time.",
@@ -504,6 +513,13 @@ study_graph = study_builder.compile()
 
 def run_study(request: StudyRequest, *, run_id: UUID | None = None) -> StudyResult:
     """Execute a study request, resuming a saved turn when one is supplied."""
-    if run_id is not None:
-        return run_checkpointed(study_builder, str(run_id), StudyState(request=request, run_id=run_id))["result"]
-    return study_graph.invoke(StudyState(request=request))["result"]
+    with study_trace():
+        if run_id is not None:
+            result = run_checkpointed(study_builder, str(run_id), StudyState(request=request, run_id=run_id))["result"]
+        else:
+            result = study_graph.invoke(StudyState(request=request))["result"]
+        output: dict[str, object] = {"result_type": type(result).__name__}
+        if isinstance(result, AnswerResult):
+            output.update({"supported": result.supported, "citations": len(result.citations)})
+        update_observation(output=output)
+        return result
