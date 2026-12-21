@@ -10,7 +10,7 @@ Set up a fresh PostgreSQL database using the [project README](../../README.md). 
 .\.venv\Scripts\python.exe -m teachme.sec_corpus .\data\sec-g3-2027
 ```
 
-The bundled starter notes cover 45 of the 74 syllabus chapters across all five subjects. The build reads `curriculum.json` and `starter-notes.json`. The first run may fetch the embedding model. `--inspect` shows the chapter map and bundled coverage without connecting to PostgreSQL. For a public demo, use a separate database and add only materials you have permission to use.
+The bundled starter notes contain reference material for all 74 syllabus chapters across the five subjects. The build reads `curriculum.json` and `starter-notes.json`. The first run may fetch the embedding model. `--inspect` shows the chapter map and bundled coverage without connecting to PostgreSQL. For a public demo, use a separate database and add only materials you have permission to use. [Evaluation questions and source references](../../evals/README.md)
 
 ## Extended local corpus
 

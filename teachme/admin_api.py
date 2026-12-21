@@ -1,14 +1,12 @@
 """Local operator API for PDF review and indexing."""
 
 import logging
-import os
 from pathlib import Path
 from secrets import compare_digest
 from typing import Annotated
 
 import numpy as np
 import pymupdf
-from dotenv import dotenv_values
 from fastapi import APIRouter, Depends, FastAPI, File, HTTPException, UploadFile
 from fastapi.responses import RedirectResponse, Response
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
@@ -17,13 +15,13 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from teachme import uploads
 from teachme.chunking import chunk_pages
+from teachme.config import setting
 from teachme.embeddings import MODEL_NAME, embed_chunks
 from teachme.pdf_ingestion import ingest_pdf
 from teachme.postgres_store import database, import_collection, retrieval_model
 from teachme.uploads import UploadResult, upload_document
 
 COLLECTION_PREFIX = "pdf-upload-"
-ADMIN_CONFIG = uploads.PROJECT_ROOT / ".env.admin"
 bearer = HTTPBearer(auto_error=False)
 logger = logging.getLogger(__name__)
 
@@ -31,9 +29,7 @@ logger = logging.getLogger(__name__)
 def require_admin(
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
 ) -> None:
-    token = os.environ.get("TEACHME_ADMIN_TOKEN") or dotenv_values(ADMIN_CONFIG).get(
-        "TEACHME_ADMIN_TOKEN"
-    )
+    token = setting("TEACHME_ADMIN_TOKEN")
     if not token:
         raise HTTPException(503, "Set TEACHME_ADMIN_TOKEN to enable admin access.")
     if not credentials or not compare_digest(

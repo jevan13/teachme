@@ -17,8 +17,10 @@ from teachme.answer import (
     generate_answer_result,
 )
 from teachme.checkpointing import run_checkpointed
+from teachme.observability import traced_step, update_observation
 from teachme.prompting import ConversationTurn, build_prompt, retrieve_passages
 from teachme.query_rewriting import power_rule_query, rewrite_query
+from teachme.question_trace import record_context
 from teachme.vector_search import SearchHit
 from teachme.vector_store import PassageRetriever
 
@@ -58,15 +60,21 @@ def model_search_query(state: QuestionState, runtime: Runtime[QuestionContext]) 
     )
 
 
+@traced_step("query-rewriting")
 def prepare_query(state: QuestionState, runtime: Runtime[QuestionContext]) -> dict:
     if query := power_rule_query(state["question"]):
+        update_observation(output={"method": "power-rule"})
         return {"search_query": query}
     if state["rewrite"] or state["history"]:
+        update_observation(output={"method": "model-requested"})
         return {"search_query": model_search_query(state, runtime), "rewrite_attempted": True}
+    update_observation(output={"method": "original-question"})
     return {"search_query": None}
 
 
+@traced_step("retry-retrieval")
 def retry_query(state: QuestionState, runtime: Runtime[QuestionContext]) -> dict:
+    update_observation(output={"reason": "answer-not-supported"})
     query = state.get("search_query")
     if not state.get("rewrite_attempted") and not power_rule_query(state["question"]):
         query = model_search_query(state, runtime)
@@ -77,6 +85,7 @@ def passage_key(hit: SearchHit) -> tuple[str, int | None, str]:
     return hit["source"], hit["page"], hit["text"]
 
 
+@traced_step("retrieve-context", "retriever")
 def retrieve(
     state: QuestionState, runtime: Runtime[QuestionContext]
 ) -> dict[str, list[SearchHit]]:
@@ -90,7 +99,9 @@ def retrieve(
         state["search_query"],
         history=state["history"],
     )
-    if state.get("retrieval_expanded") and runtime.context.starter_passages:
+    retrieved = len(passages)
+    expanded = state.get("retrieval_expanded", False)
+    if expanded and runtime.context.starter_passages:
         passages = [*runtime.context.starter_passages(), *passages]
     if priority := state.get("priority_passage"):
         other_passages = [hit for hit in passages if passage_key(hit) != passage_key(priority)]
@@ -99,11 +110,15 @@ def retrieve(
         previous_ids = {passage_key(hit) for hit in previous}
         if not any(passage_key(hit) not in previous_ids for hit in passages):
             # The expanded query can return the same evidence. Avoid paying for an identical prompt.
+            update_observation(output={
+                "found": retrieved, "selected": 0, "expanded": expanded, "duplicate_context": True,
+            })
             return {"passages": []}
         ordered = {}
         for hit in [*passages[:state["top_k"]], *previous, *passages[state["top_k"]:]]:
             ordered.setdefault(passage_key(hit), hit)
         passages = list(ordered.values())[:limit]
+    update_observation(output={"found": retrieved, "selected": len(passages), "expanded": expanded})
     return {"passages": passages}
 
 
@@ -111,16 +126,24 @@ def route_on_passages(state: QuestionState) -> Literal["answer", "insufficient_e
     return "answer" if state["passages"] else "insufficient_evidence"
 
 
+@traced_step("answer-and-verify")
 def answer(
     state: QuestionState, runtime: Runtime[QuestionContext]
 ) -> dict[str, AnswerResult]:
     prompt = build_prompt(state["question"], state["passages"], history=state["history"])
+    record_context("prompt", None, state["passages"])
     if state["hint_only"]:
         prompt["instructions"] += (
             " Give a hint that helps the student start the current practice question. "
             "Leave the final answer and completed calculation for the student."
         )
-    return {"result": generate_answer_result(prompt, runtime.context.client())}
+    result = generate_answer_result(prompt, runtime.context.client())
+    update_observation(output={
+        "passages_in_prompt": len(state["passages"]),
+        "supported": result.supported,
+        "citations": len(result.citations),
+    })
+    return {"result": result}
 
 
 def route_after_answer(state: QuestionState) -> Literal["retry_query", "finished"]:

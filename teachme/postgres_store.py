@@ -3,7 +3,6 @@
 import argparse
 import hashlib
 import json
-import os
 from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from functools import lru_cache
@@ -12,11 +11,11 @@ from typing import TypedDict, cast
 
 import numpy as np
 import psycopg
-from dotenv import dotenv_values
 from pgvector.psycopg import register_vector
 from psycopg.rows import dict_row
 from sentence_transformers import CrossEncoder, SentenceTransformer
 
+from teachme.config import setting
 from teachme.embeddings import read_embeddings
 from teachme.pdf_ingestion import PDFPage
 from teachme.reranking import RERANK_CANDIDATES, RERANK_MODEL, rerank_passages
@@ -90,14 +89,12 @@ class ChapterPassage(TypedDict):
 @contextmanager
 def database(*, autocommit: bool = False) -> Iterator[psycopg.Connection]:
     """Open a transaction against a configured or local database."""
-    url = os.environ.get("TEACHME_DATABASE_URL")
+    url = setting("TEACHME_DATABASE_URL")
     options = {"connect_timeout": 5, "autocommit": autocommit}
     if not url:
-        password = os.environ.get("TEACHME_POSTGRES_PASSWORD") or dotenv_values(
-            ".env.postgres"
-        ).get("TEACHME_POSTGRES_PASSWORD")
+        password = setting("TEACHME_POSTGRES_PASSWORD")
         if not password:
-            raise ValueError("Set TEACHME_DATABASE_URL or configure .env.postgres.")
+            raise ValueError("Set TEACHME_DATABASE_URL or add TEACHME_POSTGRES_PASSWORD to .env.")
         options.update(
             host="127.0.0.1",
             port=55432,

@@ -9,6 +9,8 @@ from typing import TYPE_CHECKING
 
 from openai import OpenAI, OpenAIError
 
+from teachme.observability import observation, openai_usage
+
 from teachme.exam_formats import curriculum
 
 if TYPE_CHECKING:
@@ -94,13 +96,15 @@ def rewrite_query(
         payload["history"] = list(history)
 
     try:
-        response = client.responses.create(
-            model=model,
-            instructions=REWRITE_INSTRUCTIONS,
-            input=json.dumps(payload, ensure_ascii=False),
-            max_output_tokens=256,
-            store=False,
-        )
+        with observation("openai-rewrite", "generation", model=model):
+            response = client.responses.create(
+                model=model,
+                instructions=REWRITE_INSTRUCTIONS,
+                input=json.dumps(payload, ensure_ascii=False),
+                max_output_tokens=256,
+                store=False,
+            )
+            openai_usage(response)
     except OpenAIError:
         return local_search_query(question)
 

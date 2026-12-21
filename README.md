@@ -2,7 +2,7 @@
 
 TeachMe is a study assistant for Singapore’s SEC G3 examinations. Ask questions with source citations, practise a topic, or take and mark a practice paper in A Math, E Math, Physics, Chemistry, or Biology.
 
-[Run locally](#run-locally) · [MCP tools](#mcp-tools) · [Technical stack](#technical-stack) · [Test results](#testing-and-evaluation)
+[Run locally](#run-locally) · [MCP tools](#mcp-tools) · [Langfuse tracing](#langfuse-tracing) · [Evaluation](#testing-and-evaluation)
 
 ## App preview
 
@@ -63,6 +63,7 @@ flowchart LR
     graph -->|Search and state| db[(PostgreSQL + pgvector)]
     graph -->|AI workflows| model[OpenAI]
     notes[Study notes and approved PDFs] --> db
+    graph -.->|Optional study-turn traces| langfuse[Langfuse]
 ```
 
 FastAPI serves the student and admin apps. LangGraph handles routing, retries, and checkpoints. The retrieval path can call PostgreSQL directly or use the MCP search tool. [Detailed tutor, quiz, and marking diagrams](docs/agent-workflow.md)
@@ -76,6 +77,7 @@ FastAPI serves the student and admin apps. LangGraph handles routing, retries, a
 | **PostgreSQL, pgvector, Psycopg, Docker Compose** | Metadata filters, hybrid search, and persistent app state. [Database and retrieval](teachme/postgres_store.py) |
 | **PyMuPDF, Sentence Transformers, FAISS** | PDF extraction, embeddings, cross-encoder reranking, and optional FAISS migration. [Embeddings](teachme/embeddings.py) |
 | **MCP Python SDK, SymPy, unittest** | Stdio tools, algebraic equivalence in local marking, and regression tests. [Release test results](tests/release-test-results.md) |
+| **Langfuse and OpenTelemetry** | Nested traces for agent routing, retrieval, answer verification, retries, and model usage. [Instrumentation](teachme/observability.py) |
 | **HTML, CSS, JavaScript** | Chat, PDF upload, exam setup, and draft recovery. [Frontend](teachme/web/) |
 
 ## Run locally
@@ -89,18 +91,15 @@ python -m venv .venv
 $python = ".\.venv\Scripts\python.exe"
 & $python -m pip install -r requirements.txt
 
-if (-not (Test-Path .env.postgres)) {
-    & $python -c "from pathlib import Path; from secrets import token_urlsafe; Path('.env.postgres').write_text('TEACHME_POSTGRES_PASSWORD=' + token_urlsafe(32), encoding='ascii')"
-}
-
-docker compose --env-file .env.postgres up -d --wait
+& $python -m teachme.config
+docker compose up -d --wait
 & $python -m teachme.postgres_store init
 & $python -m teachme.sec_corpus .\data\sec-g3-2027
 ```
 
 The corpus command indexes the bundled TeachMe starter notes. The first run may download the embedding model. Use a fresh database for a public demo. For an existing database, `--refresh-starter-notes` updates the bundled notes alongside any material already indexed. [Corpus guide](data/sec-g3-2027/README.md)
 
-Add `OPENAI_API_KEY=your_openai_api_key_here` to a local `.env` file for AI tutoring, general quizzes, and AI marking. Whole-subject papers and the average-velocity quiz can run without OpenAI credits. The quiz uses the indexed Physics notes.
+TeachMe uses one ignored `.env` file. The setup command fills in missing admin and database credentials, reusing values from the older configuration files when present. Add `OPENAI_API_KEY=your_openai_api_key_here` to the same file for AI tutoring, general quizzes, and AI marking. Whole-subject papers and the average-velocity quiz can run without OpenAI credits. The quiz uses the indexed Physics notes.
 
 ### Start the apps
 
@@ -110,12 +109,29 @@ Add `OPENAI_API_KEY=your_openai_api_key_here` to a local `.env` file for AI tuto
 
 Open [Chat](http://127.0.0.1:8000/), [Exams](http://127.0.0.1:8000/exams), or [Admin](http://127.0.0.1:8001/docs). Use the authenticated Inspector link printed in the terminal. Press **Ctrl+C** in that terminal to stop the launcher. [Developer guide and separate launch commands](docs/development.md)
 
+## Langfuse tracing
+
+Add your Langfuse project settings to the same local `.env`, then start or restart TeachMe. Use the base URL for your project’s region.
+
+```dotenv
+LANGFUSE_TRACING_ENABLED=true
+LANGFUSE_PUBLIC_KEY=your_public_key_or_project_id
+LANGFUSE_SECRET_KEY=your_secret_key
+LANGFUSE_BASE_URL=https://cloud.langfuse.com
+```
+
+Send a message in Chat, then open **Tracing → Observations** in Langfuse and select a `teachme-study-turn` trace. The child observations show supervisor routing, query rewriting, retrieval, and answer generation and verification when those steps run. If the first answer lacks support, the trace can show a widened retrieval attempt and whether it found new context.
+
+Observations include timings, passage counts, and outcome labels. Model calls also include the model name and token usage, which Langfuse can use to estimate cost when pricing is available. Student messages, prompts, retrieved text, and answer text stay out of the trace. [Walk through a retrieval retry](docs/development.md#inspect-a-study-turn-in-langfuse)
+
 ## Testing and evaluation
 
-- **64 automated tests passed**, including MCP, query recovery, chapter-paper verification, friendly fallback wording, and PostgreSQL persistence checks. [Current automated and live test results](tests/release-test-results.md)
+- **1,000 ground-truth questions** cover all 74 chapters in the bundled corpus, with 200 questions per subject. Each item includes an expected answer, required details, difficulty and a traceable evidence excerpt. [Dataset and validation command](evals/README.md)
+- **Resumable automated evaluation** measures faithfulness, answer relevancy, context precision, and context recall over the same questions. Reports show overall and per-chapter results with supporting judge verdicts. [Evaluation commands](evals/README.md#run-the-evaluation)
+- **Extended benchmark report** compares retrieval configurations and records tutor grounding, citation accuracy, routing, question generation, marking, and recovery outcomes. [Evaluation report](evals/evaluation-report.md)
+- **Automated regression tests** cover MCP, query recovery, chapter-paper verification, and state persistence. The PostgreSQL integration tests are opt-in. [Test commands](docs/development.md#run-tests-and-the-benchmark) · [Release verification log](tests/release-test-results.md)
 - **Hybrid search reached 11/15 at Hit@3** on the earlier extended corpus. That benchmark requires its labelled source passages. [Benchmark results](tests/release-test-results.md#labelled-retrieval-benchmark)
 
 ```powershell
-$env:TEACHME_TEST_POSTGRES = "1"
-& $python -m unittest discover -s tests -v
+.\.venv\Scripts\python.exe -m unittest discover -s tests -v
 ```
