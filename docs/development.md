@@ -44,7 +44,11 @@ $python = ".\.venv\Scripts\python.exe"
 & $python -m uvicorn teachme.admin_api:app --host 127.0.0.1 --port 8001
 ```
 
-Open [TeachMe Admin](http://127.0.0.1:8001/docs) and use **Authorize** with `TEACHME_ADMIN_TOKEN` from the project’s `.env`. The student app accepts PDFs up to 20 MB. Publishing requires a readable text layer. Use the [test PDF](../tests/fixtures/teachme-integration-test.pdf) to verify the workflow.
+Open [TeachMe Admin](http://127.0.0.1:8001/docs) and use **Authorize** with `TEACHME_ADMIN_TOKEN` from the project’s `.env`. The student app accepts PDFs up to 20 MB. Publishing requires a readable text layer.
+
+### Manual PDF test
+
+Choose a text-based PDF you have permission to index. Pick a fact in it and note its page number before uploading.
 
 | Endpoint | Purpose |
 | --- | --- |
@@ -53,7 +57,7 @@ Open [TeachMe Admin](http://127.0.0.1:8001/docs) and use **Authorize** with `TEA
 | `GET /indexed-documents`, `PUT /indexed-documents/{document_id}` | List published documents or publish an upload to search. |
 | `DELETE /indexed-documents/{document_id}` | Unpublish a document from search. |
 
-Upload the test PDF and verify it stays out of search until published. Repeating the publish request should leave one collection. Select that collection in Chat and ask “What is the average velocity if the displacement is 20 m east in 4 s?” Expect **5 m/s east** with page 1 cited. Follow up with “Which quantity is divided by which?” Expect **displacement divided by elapsed time**. Unpublish it before deleting the saved file to verify both actions independently.
+Upload your PDF and verify it stays out of search until published. Repeating the publish request should leave one collection. Select that collection in Chat, ask about the fact you chose, and check the answer and page citation. Unpublish the collection before deleting the saved PDF to test both actions.
 
 ## Query rewriting
 
@@ -82,19 +86,21 @@ PostgreSQL supports collection, chapter, source, and page filters. Source matche
 
 ### Build or migrate a local FAISS index
 
-Use any text-based PDF you can index. The [Physics sources](../data/sec-g3-2027/README.md#local-physics-pdf-references) describe the optional sample below.
+Set `$pdf` to your own text-based PDF and `$question` to a question it can answer. These commands extract the text, embed it, build and search a local FAISS index, and optionally migrate the index to PostgreSQL.
 
 ```powershell
-$pdf = ".\data\sec-g3-2027\physicslens-graphs-of-motion.pdf"
+$pdf = "C:\path\to\your-notes.pdf"
+$question = "A question your notes can answer"
 $embeddings = Join-Path $env:TEMP "teachme-embeddings.json"
-$index = ".\indexes\physics-motion"
+$index = ".\indexes\my-notes"
 
 & $python -m teachme.pdf_ingestion $pdf
 & $python -m teachme.chunking $pdf --chunk-size 40 --overlap 10
 & $python -m teachme.embeddings $pdf --chunk-size 40 --overlap 10 |
     Set-Content -Encoding UTF8 $embeddings
 & $python -m teachme.vector_store build $embeddings $index
-& $python -m teachme.vector_store search $index "How do I find acceleration from a velocity-time graph?"
+& $python -m teachme.vector_store search $index $question
+# Optional: import the FAISS index into PostgreSQL.
 & $python -m teachme.postgres_store migrate $index my-notes
 ```
 
@@ -102,15 +108,17 @@ FAISS uses inner product on normalized vectors for cosine similarity. Keep `inde
 
 ## Run tests and the benchmark
 
+For a quick manual chat check, start the student app and try the [10 smoke-test questions](../tests/chat-smoke-questions.txt). They use the bundled notes. [Current verification results](../tests/current-verification.md)
+
 ```powershell
 & $python -m unittest discover -s tests -v
 $env:TEACHME_TEST_POSTGRES = "1"
 & $python -m unittest discover -s tests -v
 Remove-Item Env:\TEACHME_TEST_POSTGRES
-& $python -m teachme.benchmark --top-k 3
+& $python -m evals.run --mode rank-only --profile hybrid --no-rewrite --all --output .\output\evals\clean-hybrid
 ```
 
-The PostgreSQL tests remove their own chat, quiz, and checkpoint records. The [15-question benchmark](../data/sec-g3-2027/retrieval-benchmark.json) requires the labelled passages from the extended local corpus. It reports Hit@1, Hit@k, and MRR@k. Add `--profile hybrid --profile hybrid-rerank` to compare those profiles or `--json` for individual results. [Agent test log](../tests/agent-test-results.md)
+The PostgreSQL tests remove their own chat, quiz, and checkpoint records. The rank-only run checks the 1,000 labelled questions against the bundled notes without calling OpenAI. Choose a fresh output directory after changing the corpus or run settings. See the [evaluation guide](../evals/README.md) for report files and live answer scoring. The older [15-question benchmark](../data/sec-g3-2027/retrieval-benchmark.json) uses evidence from the extended third-party corpus.
 
 ## Stop local services
 

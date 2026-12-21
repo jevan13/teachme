@@ -12,7 +12,7 @@
 
 Each line gives the question, subject and chapter, expected answer, required details, evidence and difficulty. For longer responses, the required details list records the distinct points to grade. Equivalent units, expressions and wording can still satisfy the reference. Easy questions typically ask for recall or a direct calculation. Medium questions apply a rule to a situation. Hard questions combine steps or ask for an explanation under stated conditions.
 
-The evidence excerpts come from the bundled [TeachMe starter notes](../data/sec-g3-2027/starter-notes.json). The corpus now includes reference material for the 29 chapters that previously had no bundled notes. The question set includes worked numerical variants as well as direct and applied concept questions. Keep records with the same `evidence_group` together when creating a development or holdout split. Nearby variants can otherwise make the holdout easier.
+The evidence excerpts come from the bundled [TeachMe starter notes](../data/sec-g3-2027/starter-notes.json). The questions include numerical variants, direct recall, and applied concepts. Keep records with the same `evidence_group` together when creating a development or holdout split, so similar variants stay on the same side.
 
 ## Validate from the repository root
 

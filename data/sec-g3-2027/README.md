@@ -4,13 +4,23 @@ SEAB's [2027 G3 syllabus list](https://www.seab.gov.sg/secondary-education-certi
 
 ## Build a demo corpus
 
-Set up a fresh PostgreSQL database using the [project README](../../README.md). Run this from the repository root to index the bundled TeachMe notes.
+After starting PostgreSQL, run this from the repository root to index the bundled TeachMe notes. The command creates the required tables and pgvector extension in the selected database. [Local setup](../../README.md#run-locally)
 
 ```powershell
 .\.venv\Scripts\python.exe -m teachme.sec_corpus .\data\sec-g3-2027
 ```
 
-The bundled starter notes contain reference material for all 74 syllabus chapters across the five subjects. The build reads `curriculum.json` and `starter-notes.json`. The first run may fetch the embedding model. `--inspect` shows the chapter map and bundled coverage without connecting to PostgreSQL. For a public demo, use a separate database and add only materials you have permission to use. [Evaluation questions and source references](../../evals/README.md)
+The bundled TeachMe notes cover all 74 syllabus chapters across the five subjects. They include definitions, worked examples, and reminders about common mistakes. The build uses `curriculum.json` for chapter labels and `starter-notes.json` for the original passages TeachMe indexes and cites. The first run may fetch the embedding model. `--inspect` shows the chapter map and bundled coverage without connecting to PostgreSQL. [Evaluation questions and source references](../../evals/README.md)
+
+### Use a separate local database
+
+Start with an empty database for a public demo. With the local PostgreSQL container running, create the database once and select it before running the corpus build.
+
+```powershell
+docker compose exec postgres psql -U teachme -d postgres -c "CREATE DATABASE teachme_clean;"
+```
+
+Add `TEACHME_POSTGRES_DB=teachme_clean` to `.env`, or set `$env:TEACHME_POSTGRES_DB = "teachme_clean"` for the current PowerShell session. An explicit `TEACHME_DATABASE_URL` takes precedence and can point to a hosted database. Chats, exams, and published PDF passages are stored in the selected database. Original PDF uploads are stored separately in the local `uploads/` folder.
 
 ## Extended local corpus
 
@@ -33,18 +43,12 @@ Omit `--chapter` to search a whole subject. Syllabus hits cite the PDF filename 
 
 ## Local Physics PDF references
 
-The local G3 Physics collection also includes the PhysicsLens Graphs of Motion PDF under chapter `02` (Kinematics). The other PDFs below are reference copies for the earlier O-Level Physics example.
+These are external reading references. The bundled Physics notes cover graphs of motion in chapter `02` (Kinematics).
 
 | Local PDF | Original source |
 | --- | --- |
 | `seab-2026-syllabus.pdf` | [SEAB 2026 Physics syllabus](https://isomer-user-content.by.gov.sg/334/42ee79d0-bb13-43f5-94ab-629729f88aa0/6091_y26_sy.pdf) |
 | `the-singapore-syllabus-revision-notes.pdf` | [The Singapore Syllabus O-Level Physics revision notes](https://thesingaporesyllabus.com/resources/notes/o-level-physics) |
-| `physicslens-kinematics.pdf` | [PhysicsLens Kinematics overview](https://learn.physicslens.com/kinematics/) |
-| `physicslens-speed-velocity-and-acceleration.pdf` | [PhysicsLens Speed, Velocity and Acceleration](https://learn.physicslens.com/kinematics/speed-velocity-and-acceleration.html) |
-| `physicslens-graphs-of-motion.pdf` | [PhysicsLens Graphs of Motion](https://learn.physicslens.com/kinematics/graphs-of-motion.html) |
-| `physicslens-equations-of-motion.pdf` | [PhysicsLens Equations of Motion](https://learn.physicslens.com/kinematics/equations-of-motion.html) |
-
-The revision notes and PhysicsLens PDFs are browser printouts. PhysicsLens simulations and quizzes are interactive on the original site.
 
 ## Further reading
 

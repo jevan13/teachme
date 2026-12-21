@@ -10,6 +10,8 @@ TeachMe is a study assistant for Singapore’s SEC G3 examinations. Ask question
 
 [![TeachMe Chat showing four cited answers across Physics, Chemistry, and Biology](docs/images/teachme-chat.png)](docs/images/teachme-chat.png)
 
+This preview was captured with the earlier local corpus. The current demo uses the bundled TeachMe notes.
+
 ### Generated practice papers
 
 <table width="100%">
@@ -35,16 +37,6 @@ TeachMe is a study assistant for Singapore’s SEC G3 examinations. Ask question
 | **Saved progress** | Reopen conversations, exam drafts, and grades. Resend an interrupted chat turn to resume it from its checkpoint. |
 | **PDF review** | Upload notes for review. An admin can publish text-based PDFs to search through a token-protected API. |
 
-## Example questions and answers
-
-| Subject | Question | TeachMe answer excerpt |
-| --- | --- | --- |
-| **Physics** | I walked 20 m east in 4 s. What was my average velocity? | **5 m/s east.** Divide displacement by elapsed time and keep the direction. |
-| **Chemistry** | Why does a catalyst make a reaction faster? | A catalyst provides an alternative reaction pathway with **lower activation energy**. |
-| **Biology** | What is osmosis? | It is the net movement of water from higher to lower water potential through a **partially permeable membrane**. |
-
-The app shows the source of each supported answer. [Live test transcripts and citations](tests/release-test-results.md)
-
 ## MCP tools
 
 TeachMe exposes seven tools through a local MCP server over stdio.
@@ -58,12 +50,14 @@ Use **Connect** in MCP Inspector, then open **Tools**. Set `TEACHME_MCP_RETRIEVA
 
 ```mermaid
 flowchart LR
-    web[Browser] --> api[FastAPI]
-    api --> graph[LangGraph]
-    graph -->|Search and state| db[(PostgreSQL + pgvector)]
-    graph -->|AI workflows| model[OpenAI]
-    notes[Study notes and approved PDFs] --> db
-    graph -.->|Optional study-turn traces| langfuse[Langfuse]
+    browser["Browser"] --> api["FastAPI"]
+    api --> workflow["LangGraph"]
+    api -->|Publish PDFs| database[("PostgreSQL + pgvector")]
+    workflow -->|Search and checkpoints| database
+    workflow -.->|Optional search| mcpSearch["MCP server"]
+    mcpSearch --> database
+    workflow -->|AI tutoring and grading| openai["OpenAI"]
+    workflow -.->|Optional traces| langfuse["Langfuse"]
 ```
 
 FastAPI serves the student and admin apps. LangGraph handles routing, retries, and checkpoints. The retrieval path can call PostgreSQL directly or use the MCP search tool. [Detailed tutor, quiz, and marking diagrams](docs/agent-workflow.md)
@@ -72,12 +66,13 @@ FastAPI serves the student and admin apps. LangGraph handles routing, retries, a
 
 | Technology | Used for |
 | --- | --- |
-| **Python, FastAPI, Pydantic, Uvicorn** | Validated HTTP endpoints and separate student and admin apps. [API](teachme/api.py) |
-| **LangGraph, LangChain Core, OpenAI Responses API** | Agent routing, checkpoints, and structured tutoring, quiz, and marking responses. [Study workflow](teachme/study_workflow.py) |
-| **PostgreSQL, pgvector, Psycopg, Docker Compose** | Metadata filters, hybrid search, and persistent app state. [Database and retrieval](teachme/postgres_store.py) |
-| **PyMuPDF, Sentence Transformers, FAISS** | PDF extraction, embeddings, cross-encoder reranking, and optional FAISS migration. [Embeddings](teachme/embeddings.py) |
-| **MCP Python SDK, SymPy, unittest** | Stdio tools, algebraic equivalence in local marking, and regression tests. [Release test results](tests/release-test-results.md) |
-| **Langfuse and OpenTelemetry** | Nested traces for agent routing, retrieval, answer verification, retries, and model usage. [Instrumentation](teachme/observability.py) |
+| **Python, FastAPI** | Separate student and admin APIs for chat, exams, and publishing PDFs. [API](teachme/api.py) |
+| **LangGraph, OpenAI Responses API** | Agent routing, checkpoints, and structured tutoring, quiz, and marking responses. [Study workflow](teachme/study_workflow.py) |
+| **PostgreSQL + pgvector** | Hybrid search, subject and chapter filters, and persistent app state. [Database and retrieval](teachme/postgres_store.py) |
+| **PyMuPDF, Sentence Transformers** | PDF text extraction, local embeddings, and cross-encoder reranking. [PDF ingestion](teachme/pdf_ingestion.py) · [Embeddings](teachme/embeddings.py) |
+| **Model Context Protocol (MCP)** | Seven stdio tools for search, catalogue navigation, quizzes, exams, and marking. [Tool contracts](docs/mcp.md) |
+| **RAGAS-style evaluation** | Reproducible scoring for faithfulness, answer relevancy, context precision, and context recall. [Evaluation guide](evals/README.md) |
+| **Langfuse** | Nested traces showing agent routing, retrieval, answer verification, retries, and model usage. [Instrumentation](teachme/observability.py) |
 | **HTML, CSS, JavaScript** | Chat, PDF upload, exam setup, and draft recovery. [Frontend](teachme/web/) |
 
 ## Run locally
@@ -93,11 +88,10 @@ $python = ".\.venv\Scripts\python.exe"
 
 & $python -m teachme.config
 docker compose up -d --wait
-& $python -m teachme.postgres_store init
 & $python -m teachme.sec_corpus .\data\sec-g3-2027
 ```
 
-The corpus command indexes the bundled TeachMe starter notes. The first run may download the embedding model. Use a fresh database for a public demo. For an existing database, `--refresh-starter-notes` updates the bundled notes alongside any material already indexed. [Corpus guide](data/sec-g3-2027/README.md)
+The corpus command indexes original TeachMe notes, with worked examples across 74 SEC G3 chapters. The first run may download the embedding model. Use a fresh database for a public demo. For an existing database, `--refresh-starter-notes` updates the bundled notes alongside any material already indexed. [Corpus guide](data/sec-g3-2027/README.md)
 
 TeachMe uses one ignored `.env` file. The setup command fills in missing admin and database credentials, reusing values from the older configuration files when present. Add `OPENAI_API_KEY=your_openai_api_key_here` to the same file for AI tutoring, general quizzes, and AI marking. Whole-subject papers and the average-velocity quiz can run without OpenAI credits. The quiz uses the indexed Physics notes.
 
@@ -115,7 +109,7 @@ Add your Langfuse project settings to the same local `.env`, then start or resta
 
 ```dotenv
 LANGFUSE_TRACING_ENABLED=true
-LANGFUSE_PUBLIC_KEY=your_public_key_or_project_id
+LANGFUSE_PUBLIC_KEY=your_project_public_key
 LANGFUSE_SECRET_KEY=your_secret_key
 LANGFUSE_BASE_URL=https://cloud.langfuse.com
 ```
@@ -128,9 +122,8 @@ Observations include timings, passage counts, and outcome labels. Model calls al
 
 - **1,000 ground-truth questions** cover all 74 chapters in the bundled corpus, with 200 questions per subject. Each item includes an expected answer, required details, difficulty and a traceable evidence excerpt. [Dataset and validation command](evals/README.md)
 - **Resumable automated evaluation** measures faithfulness, answer relevancy, context precision, and context recall over the same questions. Reports show overall and per-chapter results with supporting judge verdicts. [Evaluation commands](evals/README.md#run-the-evaluation)
-- **Extended benchmark report** compares retrieval configurations and records tutor grounding, citation accuracy, routing, question generation, marking, and recovery outcomes. [Evaluation report](evals/evaluation-report.md)
-- **Automated regression tests** cover MCP, query recovery, chapter-paper verification, and state persistence. The PostgreSQL integration tests are opt-in. [Test commands](docs/development.md#run-tests-and-the-benchmark) · [Release verification log](tests/release-test-results.md)
-- **Hybrid search reached 11/15 at Hit@3** on the earlier extended corpus. That benchmark requires its labelled source passages. [Benchmark results](tests/release-test-results.md#labelled-retrieval-benchmark)
+- **Hybrid retrieval** found the labelled excerpt in the top five for 943 of 1,000 questions on the bundled corpus. The evaluation report also compares retrieval settings and records agent and marking results. [Current results](tests/current-verification.md) · [Evaluation experiments](evals/evaluation-report.md)
+- **76 automated tests passed** with PostgreSQL and MCP integration enabled. For a manual check, paste the 10 prompts into Chat and compare the answers and citations. [Test commands](docs/development.md#run-tests-and-the-benchmark) · [Chat smoke test](tests/chat-smoke-questions.txt)
 
 ```powershell
 .\.venv\Scripts\python.exe -m unittest discover -s tests -v

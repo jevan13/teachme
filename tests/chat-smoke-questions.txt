@@ -1,0 +1,44 @@
+TeachMe chat smoke test
+
+Use the bundled notes. Start with All subjects and All chapters, and ask each
+question in a fresh chat. Check the answer and the cited subject and chapter.
+
+Additional Mathematics
+
+1. how to differentiate x^3
+   Expected: 3x² by the power rule. Citation: K341 C1.
+
+2. vertex of y= (x -3)^2+2
+   Expected: (3, 2). Citation: K341 A1.
+
+Mathematics
+
+3. A jacket goes up by 10% and then down by 10%. What's the overall percentage change?
+   Expected: A 1% decrease because 1.10 × 0.90 = 0.99. Citation: K310 N3.
+
+4. From a bag of 5 red and 3 blue counters, I draw twice without replacing. What's the chance both are blue?
+   Expected: 3/8 × 2/7 = 3/28. Citation: K310 S2.
+
+Physics
+
+5. I walked 20 m east in 4 s. What was my average velocity?
+   Expected: 5 m/s east. Citation: K323 02.
+
+6. A velocity-time graph is flat at −3 m/s for 4 s. What are the displacement and distance?
+   Expected: −12 m displacement and 12 m distance. Citation: K323 02.
+
+Chemistry
+
+7. Why does calcium carbonate powder react faster than the same mass of chips?
+   Expected: Greater exposed surface area leads to more frequent collisions. Citation: K324 10.
+
+8. Why can molten sodium chloride conduct electricity?
+   Expected: Mobile ions carry charge. Citation: K324 03.
+
+Biology
+
+9. What happens to a plant cell in a very concentrated sugar solution, and why?
+   Expected: Water leaves by osmosis. The cell loses turgor and may plasmolyse. Citation: K325 02.
+
+10. Two parents are both Tt. What is the chance that their child is tt?
+    Expected: 1/4 or 25%. Citation: K325 14.
