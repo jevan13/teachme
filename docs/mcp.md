@@ -48,6 +48,4 @@ $env:TEACHME_TEST_POSTGRES = "1"
 Remove-Item Env:\TEACHME_TEST_POSTGRES
 ```
 
-The PostgreSQL-enabled tests discover and call the seven tools over real stdio, compare search with direct retrieval, and verify that the tutor can search through MCP. They generate and mark test papers and remove the records afterward. The AI quiz test uses controlled model responses to check the examiner and verifier without an external API call.
-
-The PostgreSQL test suite covers all seven tools over modern stdio, legacy tool discovery, and the tutor’s direct-search fallback on an MCP transport failure. [Latest test results](../tests/release-test-results.md)
+The PostgreSQL-enabled tests call all seven tools over stdio, verify legacy tool discovery, compare MCP search with direct retrieval, and check the tutor’s fallback on transport failure. They generate and mark test papers and remove the records. The AI quiz unit test supplies controlled model responses to the examiner and verifier. [Current test results](../tests/current-verification.md)

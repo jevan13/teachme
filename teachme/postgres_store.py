@@ -98,7 +98,7 @@ def database(*, autocommit: bool = False) -> Iterator[psycopg.Connection]:
         options.update(
             host="127.0.0.1",
             port=55432,
-            dbname="teachme",
+            dbname=setting("TEACHME_POSTGRES_DB") or "teachme",
             user="teachme",
             password=password,
         )

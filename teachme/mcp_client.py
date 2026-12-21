@@ -26,7 +26,8 @@ SEARCH_TIMEOUT = 45
 def local_server_parameters() -> StdioServerParameters:
     """Launch the local server with the same database and model-cache configuration."""
     names = (
-        "TEACHME_DATABASE_URL", "TEACHME_POSTGRES_PASSWORD", "HF_HOME", "HF_HUB_CACHE", "HF_HUB_OFFLINE",
+        "TEACHME_DATABASE_URL", "TEACHME_POSTGRES_DB", "TEACHME_POSTGRES_PASSWORD",
+        "HF_HOME", "HF_HUB_CACHE", "HF_HUB_OFFLINE",
     )
     return StdioServerParameters(
         command=sys.executable,
