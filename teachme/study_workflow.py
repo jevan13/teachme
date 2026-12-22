@@ -19,6 +19,7 @@ from teachme.checkpointing import run_checkpointed
 from teachme.exam_formats import EXAM_COMMAND, requested_paper, requested_subject
 from teachme.exam_models import ExamDefaults, ExamSelection, ExamSubjectNeeded
 from teachme.exam_papers import generate_paper
+from teachme.local_model import local_client, local_completion, local_tutor_model
 from teachme.materials import chapter_starter_passages
 from teachme.mcp_client import material_retriever
 from teachme.observability import observation, openai_usage, study_trace, traced_step, update_observation
@@ -121,6 +122,22 @@ def model_step(schema: type[Output], instructions: str, content: dict[str, objec
     return response.output_parsed
 
 
+def classify_with_model(content: dict[str, object]) -> RouteDecision:
+    """Classify chat with the selected tutor provider."""
+    model = local_tutor_model()
+    if model is None:
+        return model_step(RouteDecision, CLASSIFIER_INSTRUCTIONS, content)
+    with local_client() as client:
+        response = local_completion(
+            client, model, UNTRUSTED_INPUT + CLASSIFIER_INSTRUCTIONS, json.dumps(content),
+            operation="routing", max_tokens=256, schema=RouteDecision,
+        )
+    try:
+        return RouteDecision.model_validate_json(response)
+    except ValidationError as error:
+        raise StudyVerificationError("TeachMe could not verify the local model's routing decision.") from error
+
+
 def retriever_for(request: SearchScope) -> PassageRetriever:
     return material_retriever(request)
 
@@ -163,9 +180,7 @@ def classify_request(state: StudyState) -> dict[str, StudyRequest | StudyResult 
     if decision is None:
         method = "model"
         quiz_question = load_quiz_context(request.quiz_id)[0] if request.quiz_id else None
-        decision = model_step(
-            RouteDecision,
-            CLASSIFIER_INSTRUCTIONS,
+        decision = classify_with_model(
             {
                 "message": request.question,
                 "history": [

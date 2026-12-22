@@ -10,7 +10,7 @@ Install the project requirements and start PostgreSQL using the [local setup gui
 npx.cmd -y --package=node@22.23.4 --package=@modelcontextprotocol/inspector@2.19.0 -- mcp-inspector .\.venv\Scripts\python.exe -m teachme.mcp_server
 ```
 
-In Inspector, choose **Connect**, open **Tools**, and list the tools. The plain command `.\.venv\Scripts\python.exe -m teachme.mcp_server` starts the server and waits for an MCP client on stdio. A separate web server is optional for MCP tool calls.
+Open the authenticated URL printed in the terminal. Under **Servers**, enable the connection for the TeachMe command, then open **Tools** to see the discovered tools. The plain command `.\.venv\Scripts\python.exe -m teachme.mcp_server` starts the server and waits for an MCP client on stdio. A separate web server is optional for MCP tool calls.
 
 ## Tool contracts
 

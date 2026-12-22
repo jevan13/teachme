@@ -8,7 +8,9 @@ from unittest.mock import Mock, patch
 
 from teachme.answer import GroundedAnswer, abstained_answer
 from teachme.prompting import build_retrieved_prompt
-from teachme.query_rewriting import local_search_query, rewrite_query, search_scope_hint
+from teachme.query_rewriting import (
+    ComparisonParts, ContextualQuery, local_search_query, resolve_follow_up, rewrite_query, search_scope_hint,
+)
 from teachme.question_workflow import run_question
 
 QUESTIONS = (
@@ -30,6 +32,8 @@ class QueryRewritingTests(TestCase):
         self.assertEqual(rewritten, [QUESTIONS[2]] * len(QUESTIONS))
         self.assertIn("x squared", local_search_query("Differentiate x^2"))
         self.assertIn("t^-3", local_search_query("how to differentiate t⁻³"))
+        self.assertIn("T^-3", local_search_query("Differentiate T^(-3)"))
+        self.assertEqual(local_search_query("Differentiate x^(3"), "Differentiate x^(3")
         self.assertEqual(local_search_query("Differentiate x^3 sin x."), "Differentiate x^3 sin x.")
         self.assertEqual(local_search_query("What is the formula of sulfate, SO₄²⁻?"), "What is the formula of sulfate, SO₄²⁻?")
 
@@ -63,6 +67,58 @@ class QueryRewritingTests(TestCase):
         client.responses.create.return_value.output_text = "reverse percentage original price from 48 after 20% discount"
         self.assertEqual(rewrite_query(question, client, "test-model"), client.responses.create.return_value.output_text)
 
+    def test_follow_up_falls_back_when_the_resolved_question_drops_the_new_value(self) -> None:
+        client = Mock()
+        client.responses.parse.return_value.output_parsed = ContextualQuery(
+            resolved_question="What is the derivative of x^3?", search_query="power rule x^3",
+        )
+        result = resolve_follow_up(
+            "What about x^4?", client, "test-model",
+            history=[{"question": QUESTIONS[0], "answer": "3x^2"}],
+        )
+        self.assertEqual(result.resolved_question, "What about x^4?")
+        self.assertEqual(result.search_query, "What about x^4?")
+        client.responses.parse.return_value.output_parsed = ContextualQuery(
+            resolved_question="What is the derivative of x²?", search_query="power rule x²",
+        )
+        result = resolve_follow_up(
+            "What about 3x^2?", client, "test-model",
+            history=[{"question": QUESTIONS[0], "answer": "3x^2"}],
+        )
+        self.assertEqual(result.resolved_question, "What about 3x^2?")
+
+    def test_comparison_follow_up_retains_the_students_explicit_condition(self) -> None:
+        client = Mock()
+        client.responses.parse.return_value.output_parsed = ComparisonParts(
+            first_case="calcium carbonate powder", second_case="the same mass of chips", compared_quantity="gas produced",
+        )
+        previous = "Why does calcium carbonate powder react faster with acid than the same mass of chips?"
+        question = "Would the powder produce more gas if both samples react completely with excess acid?"
+        result = resolve_follow_up(
+            question, client, "test-model", history=[{"question": previous, "answer": "More surface area."}],
+        )
+        self.assertIn("both samples react completely with excess acid", result.resolved_question)
+        self.assertIn("final total gas produced", result.resolved_question)
+        self.assertEqual(result.search_query, result.resolved_question)
+        kwargs = client.responses.parse.call_args.kwargs
+        self.assertEqual(json.loads(kwargs["input"]), {"previous_question": previous, "question": question})
+        self.assertIn("exact quantity", kwargs["instructions"])
+
+    def test_standalone_comparison_can_change_topics(self) -> None:
+        previous = "Why does a powder react faster than chips?"
+        question = "Is a concentrated sugar solution more likely to cause plasmolysis than a dilute solution?"
+        client = Mock()
+        client.responses.parse.return_value.output_parsed = ContextualQuery(
+            resolved_question=question, search_query="osmosis plasmolysis concentrated sugar solution",
+        )
+
+        result = resolve_follow_up(
+            question, client, "test-model", history=[{"question": previous, "answer": "More surface area."}],
+        )
+
+        self.assertEqual(result.resolved_question, question)
+        self.assertIs(client.responses.parse.call_args.kwargs["text_format"], ContextualQuery)
+
 
 class TutorRecoveryTests(TestCase):
     def setUp(self) -> None:
@@ -89,6 +145,48 @@ class TutorRecoveryTests(TestCase):
         self.assertEqual(result.citations, ["[differentiation.pdf, p. 1]"])
         retriever.search.assert_called_once_with(QUESTIONS[2], 3)
         self.client.responses.create.assert_not_called()
+
+    def test_explicit_comparison_keeps_its_wording_after_other_turns(self) -> None:
+        question = "Why does calcium carbonate powder react faster with acid than the same mass of chips?"
+        quote = "The powder exposes more surface area than the same mass of chips."
+        hit = {"source": "rates.pdf", "page": 1, "text": quote, "score": 1.0}
+        self.client.responses.parse.return_value = self.reply(supported=True, text=quote, quote=quote)
+        retriever = Mock()
+        retriever.search.return_value = [hit]
+        result = run_question(
+            retriever, question, 3, rewrite=False,
+            history=[{"question": "How long did the example take?", "answer": "Twenty seconds."}],
+        )
+        self.assertEqual(result.citations, ["[rates.pdf, p. 1]"])
+        retriever.search.assert_called_once_with(question, 3)
+        self.client.responses.parse.assert_called_once()
+        payload = json.loads(self.client.responses.parse.call_args.kwargs["input"])
+        self.assertEqual(payload["question"], question)
+        self.assertNotIn("history", payload)
+
+    def test_resolved_follow_up_is_sent_to_the_answer_model_after_retrieval(self) -> None:
+        question = "What is the derivative of x^4?"
+        query = "power rule differentiation x^4"
+        self.client.responses.parse.side_effect = [
+            SimpleNamespace(output_parsed=ContextualQuery(resolved_question=question, search_query=query)),
+            self.reply(supported=False),
+            self.reply(supported=True, text="4x³", quote=RULE["text"]),
+        ]
+        retriever = Mock()
+        retriever.search.side_effect = [[IRRELEVANT], [RULE]]
+        result = run_question(
+            retriever, "What about x^4?", 3, rewrite=False,
+            history=[{"question": QUESTIONS[0], "answer": "3x²"}],
+        )
+        self.assertEqual(result.answer, "4x³")
+        retriever.search.assert_any_call(query, 3)
+        retriever.search.assert_any_call(query, 8)
+        rewrite, *answers = self.client.responses.parse.call_args_list
+        self.assertEqual(json.loads(rewrite.kwargs["input"])["question"], "What about x^4?")
+        for call in answers:
+            payload = json.loads(call.kwargs["input"])
+            self.assertEqual(payload["question"], question)
+            self.assertNotIn("history", payload)
 
     def test_missing_support_rewrites_once_and_uses_new_evidence(self) -> None:
         retriever = Mock()

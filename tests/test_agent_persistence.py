@@ -8,6 +8,7 @@ from uuid import UUID, uuid4, uuid5
 from fastapi.testclient import TestClient
 
 from teachme.answer import AnswerResult
+from teachme.query_rewriting import ContextualQuery
 from teachme.api import app
 from teachme.checkpointing import checkpoint_saver
 from teachme.postgres_store import database
@@ -137,7 +138,10 @@ class AgentPersistenceTests(TestCase):
         with (
             patch("teachme.study_workflow.retriever_for", return_value=Mock(search=retrieve)),
             patch("teachme.question_workflow.create_client", return_value=MagicMock()),
-            patch("teachme.question_workflow.rewrite_query", return_value="average velocity displacement time") as rewrite,
+            patch("teachme.question_workflow.resolve_follow_up", return_value=ContextualQuery(
+                resolved_question="How do I calculate average velocity if the elapsed time is four seconds?",
+                search_query="average velocity displacement time",
+            )) as rewrite,
             patch("teachme.question_workflow.generate_answer_result",
                   side_effect=[RuntimeError("Test interruption after retrieval"), answer]) as generate,
         ):

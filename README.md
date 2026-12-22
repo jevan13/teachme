@@ -1,29 +1,29 @@
 # TeachMe
 
-TeachMe is a study assistant for Singapore’s SEC G3 examinations. Ask questions with source citations, practise a topic, or take and mark a practice paper in A Math, E Math, Physics, Chemistry, or Biology.
+TeachMe is a study assistant for Singapore’s SEC G3 examinations. Students can ask questions with source citations, practise a topic, and take and mark practice papers in A Math, E Math, Physics, Chemistry, or Biology.
 
-[Run locally](#run-locally) · [MCP tools](#mcp-tools) · [Langfuse tracing](#langfuse-tracing) · [Evaluation](#testing-and-evaluation)
+[Run locally](#run-locally) · [Tutor models](#choose-a-tutor-model) · [MCP tools](#mcp-tools) · [Langfuse tracing](#langfuse-tracing) · [Evaluation](#testing-and-evaluation)
 
 ## App preview
 
 ### Chat
 
-[![TeachMe Chat showing four cited answers across Physics, Chemistry, and Biology](docs/images/teachme-chat.png)](docs/images/teachme-chat.png)
-
-This preview was captured with the earlier local corpus. The current demo uses the bundled TeachMe notes.
+<a href="docs/images/teachme-chat.png"><img src="docs/images/teachme-chat.png" width="100%" alt="TeachMe Chat showing four cited answers across Physics, Chemistry, Biology, and Additional Mathematics"></a>
 
 ### Generated practice papers
 
 <table width="100%">
   <tr>
-    <th width="33%">Physics Paper 1</th>
-    <th width="33%">Chemistry Paper 1</th>
-    <th width="33%">Biology Paper 1</th>
+    <th width="25%">Physics<br>Paper 1</th>
+    <th width="25%">Chemistry<br>Paper 1</th>
+    <th width="25%">Biology<br>Paper 2</th>
+    <th width="25%">E Math<br>Paper 2</th>
   </tr>
   <tr>
-    <td><a href="docs/images/teachme-physics-paper.png"><img src="docs/images/teachme-physics-paper.png" width="300" alt="Generated Physics Paper 1 with multiple-choice questions"></a></td>
-    <td><a href="docs/images/teachme-chemistry-paper.png"><img src="docs/images/teachme-chemistry-paper.png" width="300" alt="Generated Chemistry Paper 1 with multiple-choice questions"></a></td>
-    <td><a href="docs/images/teachme-biology-paper.png"><img src="docs/images/teachme-biology-paper.png" width="300" alt="Generated Biology Paper 1 with multiple-choice questions"></a></td>
+    <td valign="top"><a href="docs/images/teachme-physics-paper.png"><img src="docs/images/teachme-physics-paper.png" width="100%" alt="Generated Physics Paper 1 with multiple-choice questions"></a></td>
+    <td valign="top"><a href="docs/images/teachme-chemistry-paper.png"><img src="docs/images/teachme-chemistry-paper.png" width="100%" alt="Generated Chemistry Paper 1 with multiple-choice questions"></a></td>
+    <td valign="top"><a href="docs/images/teachme-biology-paper.png"><img src="docs/images/teachme-biology-paper.png" width="100%" alt="Generated Biology Paper 2 with a structured osmosis question"></a></td>
+    <td valign="top"><a href="docs/images/teachme-mathematics-paper.png"><img src="docs/images/teachme-mathematics-paper.png" width="100%" alt="Generated Mathematics Paper 2 with a structured question and separate answer fields"></a></td>
   </tr>
 </table>
 
@@ -31,7 +31,7 @@ This preview was captured with the earlier local corpus. The current demo uses t
 
 | Feature | What students or admins can do |
 | --- | --- |
-| **Cited tutoring** | Ask questions about indexed chapters. TeachMe filters notes, rewrites queries, can widen retrieval once, and verifies quoted evidence before showing citations. |
+| **Cited tutoring** | Ask questions and follow-ups about indexed chapters. TeachMe resolves references from recent turns, retrieves study notes, and checks cited excerpts. |
 | **Practice quizzes** | Request a topic, get a hint, and receive marks checked against a saved rubric. |
 | **Practice papers** | Generate and mark all ten whole-subject papers locally. The API also supports AI-generated chapter papers with verified marking. |
 | **Saved progress** | Reopen conversations, exam drafts, and grades. Resend an interrupted chat turn to resume it from its checkpoint. |
@@ -44,7 +44,22 @@ TeachMe exposes seven tools through a local MCP server over stdio.
 - **Search and catalogue** · `search_materials`, `list_subjects`, `list_chapters`
 - **Practice and exams** · `get_exam_format`, `generate_practice_quiz`, `generate_exam`, `mark_exam`
 
-Use **Connect** in MCP Inspector, then open **Tools**. Set `TEACHME_MCP_RETRIEVAL=1` before launch to route chat search through MCP. [Inspector setup and tool arguments](docs/mcp.md)
+Enable the TeachMe server connection in MCP Inspector, then open **Tools**. Set `TEACHME_MCP_RETRIEVAL=1` before launch to route chat search through MCP. [Inspector setup and tool arguments](docs/mcp.md)
+
+### Admin API and MCP Inspector
+
+The FastAPI admin page exposes PDF review and indexing endpoints. MCP Inspector shows the tools exposed by the TeachMe server and lets you call them directly.
+
+<table width="100%">
+  <tr>
+    <th width="50%">Admin API</th>
+    <th width="50%">MCP Inspector</th>
+  </tr>
+  <tr>
+    <td><a href="docs/images/teachme-admin.png"><img src="docs/images/teachme-admin.png" width="100%" alt="TeachMe Admin API showing PDF upload, review, and indexing endpoints"></a></td>
+    <td><a href="docs/images/teachme-mcp-inspector.png"><img src="docs/images/teachme-mcp-inspector.png" width="100%" alt="MCP Inspector showing the seven tools discovered from the TeachMe MCP server"></a></td>
+  </tr>
+</table>
 
 ## Architecture
 
@@ -56,7 +71,8 @@ flowchart LR
     workflow -->|Search and checkpoints| database
     workflow -.->|Optional search| mcpSearch["MCP server"]
     mcpSearch --> database
-    workflow -->|AI tutoring and grading| openai["OpenAI"]
+    workflow -->|Cloud tutor and AI assessment| openai["OpenAI"]
+    workflow -->|Optional local tutor| vllm["vLLM + Qwen"]
     workflow -.->|Optional traces| langfuse["Langfuse"]
 ```
 
@@ -68,6 +84,7 @@ FastAPI serves the student and admin apps. LangGraph handles routing, retries, a
 | --- | --- |
 | **Python, FastAPI** | Separate student and admin APIs for chat, exams, and publishing PDFs. [API](teachme/api.py) |
 | **LangGraph, OpenAI Responses API** | Agent routing, checkpoints, and structured tutoring, quiz, and marking responses. [Study workflow](teachme/study_workflow.py) |
+| **vLLM, Qwen, Docker** | Optional GPU-hosted tutoring with structured answers and the same citation checks. [Local model setup](docs/development.md#run-the-tutor-on-vllm) |
 | **PostgreSQL + pgvector** | Hybrid search, subject and chapter filters, and persistent app state. [Database and retrieval](teachme/postgres_store.py) |
 | **PyMuPDF, Sentence Transformers** | PDF text extraction, local embeddings, and cross-encoder reranking. [PDF ingestion](teachme/pdf_ingestion.py) · [Embeddings](teachme/embeddings.py) |
 | **Model Context Protocol (MCP)** | Seven stdio tools for search, catalogue navigation, quizzes, exams, and marking. [Tool contracts](docs/mcp.md) |
@@ -101,7 +118,13 @@ TeachMe uses one ignored `.env` file. The setup command fills in missing admin a
 .\start-teachme.ps1
 ```
 
-Open [Chat](http://127.0.0.1:8000/), [Exams](http://127.0.0.1:8000/exams), or [Admin](http://127.0.0.1:8001/docs). Use the authenticated Inspector link printed in the terminal. Press **Ctrl+C** in that terminal to stop the launcher. [Developer guide and separate launch commands](docs/development.md)
+Open [Chat](http://127.0.0.1:8000/), [Exams](http://127.0.0.1:8000/exams), or [Admin](http://127.0.0.1:8001/docs). The terminal prints the authenticated MCP Inspector link. Press **Ctrl+C** to stop the launcher. [Developer guide and separate launch commands](docs/development.md)
+
+### Choose a tutor model
+
+Set `TEACHME_LLM_PROVIDER=openai` in `.env` for the cloud tutor or `TEACHME_LLM_PROVIDER=vllm` for Qwen served on your GPU. OpenAI is the default when the setting is absent. The switch applies to tutor answers, model-based chat routing, and query rewriting. AI quizzes, chapter exams, and AI marking use OpenAI.
+
+To use an existing local model container, run `docker start teachme-vllm` before starting TeachMe. The inference service uses port 8002. [First-time setup and smoke test](docs/development.md#run-the-tutor-on-vllm)
 
 ## Langfuse tracing
 
@@ -116,15 +139,23 @@ LANGFUSE_BASE_URL=https://cloud.langfuse.com
 
 Send a message in Chat, then open **Tracing → Observations** in Langfuse and select a `teachme-study-turn` trace. The child observations show supervisor routing, query rewriting, retrieval, and answer generation and verification when those steps run. If the first answer lacks support, the trace can show a widened retrieval attempt and whether it found new context.
 
-Observations include timings, passage counts, and outcome labels. Model calls also include the model name and token usage, which Langfuse can use to estimate cost when pricing is available. Student messages, prompts, retrieved text, and answer text stay out of the trace. [Walk through a retrieval retry](docs/development.md#inspect-a-study-turn-in-langfuse)
+TeachMe records timings, passage counts, and outcome labels. For model calls, it also records the model name and token usage so Langfuse can estimate cost when pricing is available. TeachMe omits student messages, prompts, retrieved text, and answers from its observation fields. [Walk through a retrieval retry](docs/development.md#inspect-a-study-turn-in-langfuse)
+
+### Observations preview
+
+This TeachMe run shows study turns and exam tool calls alongside their status and latency. The Metadata column is masked.
+
+<a href="docs/images/teachme-langfuse-observations.png"><img src="docs/images/teachme-langfuse-observations.png" width="100%" alt="TeachMe observations in Langfuse showing study turns, exam tool calls, statuses, and latency, with metadata masked"></a>
 
 ## Testing and evaluation
 
 - **1,000 ground-truth questions** cover all 74 chapters in the bundled corpus, with 200 questions per subject. Each item includes an expected answer, required details, difficulty and a traceable evidence excerpt. [Dataset and validation command](evals/README.md)
 - **Resumable automated evaluation** measures faithfulness, answer relevancy, context precision, and context recall over the same questions. Reports show overall and per-chapter results with supporting judge verdicts. [Evaluation commands](evals/README.md#run-the-evaluation)
-- **Hybrid retrieval** found the labelled excerpt in the top five for 943 of 1,000 questions on the bundled corpus. The evaluation report also compares retrieval settings and records agent and marking results. [Current results](tests/current-verification.md) · [Evaluation experiments](evals/evaluation-report.md)
-- **76 automated tests passed** with PostgreSQL and MCP integration enabled. For a manual check, paste the 10 prompts into Chat and compare the answers and citations. [Test commands](docs/development.md#run-tests-and-the-benchmark) · [Chat smoke test](tests/chat-smoke-questions.txt)
+- **Hybrid retrieval** found the labelled excerpt in the top five for 943 of 1,000 questions in the latest bundled-corpus run. [Verification results](tests/current-verification.md) · [Evaluation experiments](evals/evaluation-report.md)
+- **87 automated tests passed** with PostgreSQL and MCP integration enabled. The live Qwen checks covered differentiation follow-ups and the difference between reaction rate and final gas yield. [Verification results](tests/current-verification.md) · [Chat smoke test](tests/chat-smoke-questions.txt)
 
 ```powershell
+$env:TEACHME_LLM_PROVIDER = "openai"
 .\.venv\Scripts\python.exe -m unittest discover -s tests -v
+Remove-Item Env:\TEACHME_LLM_PROVIDER
 ```
