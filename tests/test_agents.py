@@ -8,6 +8,7 @@ from unittest.mock import Mock, patch
 from uuid import uuid4
 
 from teachme.answer import AnswerResult, GroundedAnswer, abstained_answer
+from teachme.query_rewriting import ContextualQuery
 from teachme.exam_models import ExamDefaults
 from teachme.prompting import format_passages
 from teachme.study_models import (
@@ -220,18 +221,19 @@ class AgentWorkflowTests(TestCase):
         history = [{"question": "What affects reaction rate?", "answer": "Using a catalyst can affect it."}]
         question = "How does it do that?"
         query = "catalyst lower activation energy"
-        self.provider.responses.create.return_value.output_text = query
-        self.replies(GROUNDED)
+        resolved = "How does a catalyst affect reaction rate?"
+        self.replies(ContextualQuery(resolved_question=resolved, search_query=query), GROUNDED)
 
         result = run_study(AutoStudyRequest(action="auto", question=question, history=history))
 
         self.assertTrue(result.supported)
         self.assertEqual((result.answer, result.citations), (GROUNDED.answer, [SOURCE]))
         self.search.assert_called_once_with(query, 3)
-        rewrite_input = json.loads(self.provider.responses.create.call_args.kwargs["input"])
+        rewrite, answer = self.provider.responses.parse.call_args_list
+        rewrite_input = json.loads(rewrite.kwargs["input"])
         self.assertEqual(rewrite_input["history"], history)
-        answer_input = json.loads(self.provider.responses.parse.call_args.kwargs["input"])
-        self.assertEqual(answer_input["question"], question)
+        answer_input = json.loads(answer.kwargs["input"])
+        self.assertEqual(answer_input["question"], resolved)
         self.assertEqual(answer_input["passages"], format_passages([HIT]))
 
     def test_tutor_abstains_before_model_call_when_retrieval_is_empty(self) -> None:

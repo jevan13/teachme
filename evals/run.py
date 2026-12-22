@@ -25,6 +25,7 @@ from teachme.benchmark import (
     validate_labels,
 )
 from teachme.embeddings import MODEL_NAME
+from teachme.local_model import local_tutor_model
 from teachme.postgres_store import PostgresRetriever, database
 from teachme.prompting import retrieve_passages
 from teachme.question_trace import TraceEvent, trace_question
@@ -166,10 +167,12 @@ def implementation_hash() -> str:
 
 
 def create_manifest(args: argparse.Namespace, cases: list[EvaluationCase], corpus: list[list[str]]) -> dict:
+    local_model = local_tutor_model() if args.mode == "live" else None
     return {
         "mode": args.mode, "profile": args.profile, "top_k": args.top_k, "scoped": args.scoped,
         "model_rewrite": args.mode == "live" and args.rewrite,
-        "app_model": DEFAULT_MODEL if args.mode == "live" else None,
+        "app_model": (local_model or DEFAULT_MODEL) if args.mode == "live" else None,
+        "app_provider": ("vllm" if local_model else "openai") if args.mode == "live" else None,
         "judge_model": args.judge_model if args.mode != "rank-only" else None,
         "relevancy_encoder": MODEL_NAME if args.mode == "live" else None,
         "reranker": RERANK_MODEL if args.profile == "hybrid-rerank" else None,

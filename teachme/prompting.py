@@ -1,4 +1,4 @@
-"""Build an OpenAI prompt from passages retrieved by TeachMe."""
+"""Build a model prompt from passages retrieved by TeachMe."""
 
 import argparse
 import json
@@ -25,11 +25,12 @@ INSTRUCTIONS = (
     "evidence to answer all essential parts. You may apply a definition, formula, or method in "
     "the passages to the student’s new example and use numbers or conditions given in the question. "
     "A passage can support the underlying rule even if it uses different numbers or a different example. "
+    "{task_instructions} "
     "Cite the passage that supplies the rule. "
     "When the student asks why or asks for an explanation, include the relevant cause or mechanism when supported. "
     "Related subject matter alone is insufficient. "
     "If evidence is insufficient, set supported to false and return an empty answer "
-    "and evidence list. If supported, give the answer without inline citations and "
+    "and evidence list. If supported, give the {response_type} without inline citations and "
     "provide supporting evidence with the passage_id and a short exact contiguous "
     "quote copied from each cited passage. TeachMe will display the citations."
 )
@@ -40,6 +41,13 @@ HISTORY_INSTRUCTIONS = (
     "If the student changed a value or condition in a later exchange, use the updated value and carry forward other givens. "
     "If the student asks why a step was taken, explain the step from the latest relevant answer. "
     "Use the current passages as the evidence for factual claims and citations."
+)
+ANSWER_INSTRUCTIONS = (
+    "When the question asks for a calculation, state the final result with any required units or direction."
+)
+HINT_INSTRUCTIONS = (
+    "Give a hint that helps the student start the current practice question. "
+    "Leave the final answer and completed calculation for the student."
 )
 
 
@@ -64,6 +72,7 @@ def build_prompt(
     passages: Sequence[PDFPage | SearchHit],
     *,
     history: Sequence[ConversationTurn] = (),
+    hint_only: bool = False,
 ) -> AnswerPrompt:
     """Turn ranked passages and their citations into Responses API fields."""
     question = question.strip()
@@ -74,7 +83,10 @@ def build_prompt(
         "question": question,
         "passages": format_passages(passages),
     }
-    instructions = INSTRUCTIONS
+    instructions = INSTRUCTIONS.format(
+        task_instructions=HINT_INSTRUCTIONS if hint_only else ANSWER_INSTRUCTIONS,
+        response_type="hint" if hint_only else "answer",
+    )
     if history:
         context["history"] = list(history)
         instructions += HISTORY_INSTRUCTIONS

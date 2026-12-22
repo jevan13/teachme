@@ -17,9 +17,10 @@ from teachme.answer import (
     generate_answer_result,
 )
 from teachme.checkpointing import run_checkpointed
+from teachme.local_model import local_client, local_tutor_model
 from teachme.observability import traced_step, update_observation
 from teachme.prompting import ConversationTurn, build_prompt, retrieve_passages
-from teachme.query_rewriting import power_rule_query, rewrite_query
+from teachme.query_rewriting import power_rule_query, resolve_follow_up, rewrite_query, standalone_comparison
 from teachme.question_trace import record_context
 from teachme.vector_search import SearchHit
 from teachme.vector_store import PassageRetriever
@@ -35,6 +36,7 @@ class QuestionState(TypedDict):
     rewrite_attempted: NotRequired[bool]
     retrieval_expanded: NotRequired[bool]
     search_query: NotRequired[str | None]
+    resolved_question: NotRequired[str]
     priority_passage: NotRequired[SearchHit]
     passages: NotRequired[list[SearchHit]]
     result: NotRequired[AnswerResult]
@@ -45,18 +47,21 @@ class QuestionContext:
     retriever: PassageRetriever
     resources: ExitStack
     starter_passages: Callable[[], list[SearchHit]] | None = None
+    local_model: str | None = None
     _client: OpenAI | None = field(default=None, init=False)
 
     def client(self) -> OpenAI:
         if self._client is None:
-            self._client = self.resources.enter_context(create_client())
+            self._client = self.resources.enter_context(local_client() if self.local_model else create_client())
         return self._client
 
 
 def model_search_query(state: QuestionState, runtime: Runtime[QuestionContext]) -> str:
+    context = runtime.context
     return rewrite_query(
-        state["question"], runtime.context.client(), DEFAULT_MODEL,
+        state["question"], context.client(), context.local_model or DEFAULT_MODEL,
         history=state["history"], scope_hint=state.get("scope_hint"),
+        local=bool(context.local_model),
     )
 
 
@@ -65,7 +70,24 @@ def prepare_query(state: QuestionState, runtime: Runtime[QuestionContext]) -> di
     if query := power_rule_query(state["question"]):
         update_observation(output={"method": "power-rule"})
         return {"search_query": query}
-    if state["rewrite"] or state["history"]:
+    if standalone_comparison(state["question"]):
+        update_observation(output={"method": "standalone-comparison"})
+        return {"search_query": None, "rewrite_attempted": True}
+    if state["history"]:
+        context = runtime.context
+        resolved = resolve_follow_up(
+            state["question"], context.client(), context.local_model or DEFAULT_MODEL,
+            history=state["history"], scope_hint=state.get("scope_hint"), local=bool(context.local_model),
+        )
+        update_observation(output={
+            "method": "resolve-follow-up", "resolved": resolved.resolved_question != state["question"],
+        })
+        return {
+            "resolved_question": resolved.resolved_question,
+            "search_query": resolved.search_query,
+            "rewrite_attempted": True,
+        }
+    if state["rewrite"]:
         update_observation(output={"method": "model-requested"})
         return {"search_query": model_search_query(state, runtime), "rewrite_attempted": True}
     update_observation(output={"method": "original-question"})
@@ -94,7 +116,7 @@ def retrieve(
         limit = min(20, max(limit * 2, 8))
     passages = retrieve_passages(
         runtime.context.retriever,
-        state["question"],
+        state.get("resolved_question", state["question"]),
         limit,
         state["search_query"],
         history=state["history"],
@@ -130,14 +152,16 @@ def route_on_passages(state: QuestionState) -> Literal["answer", "insufficient_e
 def answer(
     state: QuestionState, runtime: Runtime[QuestionContext]
 ) -> dict[str, AnswerResult]:
-    prompt = build_prompt(state["question"], state["passages"], history=state["history"])
+    question = state.get("resolved_question", state["question"])
+    use_history = state["hint_only"] or (question == state["question"] and not standalone_comparison(question))
+    history = state["history"] if use_history else ()
+    prompt = build_prompt(question, state["passages"], history=history, hint_only=state["hint_only"])
     record_context("prompt", None, state["passages"])
-    if state["hint_only"]:
-        prompt["instructions"] += (
-            " Give a hint that helps the student start the current practice question. "
-            "Leave the final answer and completed calculation for the student."
-        )
-    result = generate_answer_result(prompt, runtime.context.client())
+    context = runtime.context
+    result = generate_answer_result(
+        prompt, context.client(), context.local_model or DEFAULT_MODEL, local=bool(context.local_model),
+        hint_only=state["hint_only"],
+    )
     update_observation(output={
         "passages_in_prompt": len(state["passages"]),
         "supported": result.supported,
@@ -194,7 +218,7 @@ def run_question(
     if priority_passage is not None:
         inputs["priority_passage"] = priority_passage
     with ExitStack() as resources:
-        context = QuestionContext(retriever, resources, starter_passages)
+        context = QuestionContext(retriever, resources, starter_passages, local_model=local_tutor_model())
         if checkpoint_id is not None:
             return run_checkpointed(question_builder, checkpoint_id, inputs, context=context)["result"]
         return question_graph.invoke(inputs, context=context)["result"]

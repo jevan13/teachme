@@ -63,11 +63,44 @@ Upload your PDF and verify it stays out of search until published. Repeating the
 
 TeachMe maps common spellings of standalone power-rule questions to one search form. For example, “how to differentiate x^3” and “What is the derivative of x cubed?” search for the same differentiation rule. The answer prompt keeps the question as typed so the tutor can apply the retrieved rule to the original example.
 
+For a follow-up, the tutor asks the selected model for a standalone question and a short search query in one call. Search uses the query and the answer model uses the standalone question. For example, after a differentiation question, “What about x^4?” can become “What is the derivative of x^4?” The chat still displays the wording the student typed.
+
+An explicit comparison preserves the student's wording, including which case they describe as faster. When a follow-up refers back to the cases, TeachMe carries forward the cases and the latest conditions. The powder-versus-chips follow-up keeps the equal masses, complete reaction, and excess acid so the tutor can compare the final amounts of gas.
+
+For simple single-term derivatives with the local tutor, TeachMe calculates the result when a retrieved passage gives the general power rule. It cites that passage. Other follow-ups use the normal answer generation and citation checks.
+
+## Run the tutor on vLLM
+
+With Docker Desktop running on the WSL 2 backend and NVIDIA GPU access enabled, start the inference server in PowerShell. This uses port 8002 on your PC and stores the downloaded model in a Docker volume.
+
+```powershell
+docker run -d --name teachme-vllm --gpus all --shm-size 1g `
+  -p 127.0.0.1:8002:8000 `
+  -v teachme-hf-cache:/root/.cache/huggingface `
+  -e VLLM_NO_USAGE_STATS=1 `
+  vllm/vllm-openai:v0.11.2 Qwen/Qwen2.5-1.5B-Instruct `
+  --max-model-len 4096 --gpu-memory-utilization 0.65 --enforce-eager
+```
+
+Watch startup with `docker logs -f teachme-vllm`. Once the API is running, `Invoke-RestMethod http://127.0.0.1:8002/v1/models` lists the served model. For an existing container, use `docker start teachme-vllm` and `docker stop teachme-vllm`.
+
+In TeachMe's local `.env`, select the tutor provider and restart the app.
+
+```dotenv
+TEACHME_LLM_PROVIDER=vllm
+TEACHME_VLLM_BASE_URL=http://127.0.0.1:8002/v1
+TEACHME_VLLM_MODEL=Qwen/Qwen2.5-1.5B-Instruct
+```
+
+Set `TEACHME_LLM_PROVIDER=openai` to switch back. If you configure authentication on vLLM, set `TEACHME_VLLM_API_KEY` to the corresponding server token. TeachMe uses its existing passage retrieval and citation checks with either provider. AI quiz generation, chapter exam generation, and AI marking still use OpenAI.
+
+In a fresh chat, ask “Why can molten sodium chloride conduct electricity?” The bundled notes should support an explanation that mobile ions carry charge. Langfuse identifies local requests with `vllm-answer`, `vllm-rewrite`, or `vllm-routing` spans when those steps run.
+
 ## Inspect a study turn in Langfuse
 
 Set `LANGFUSE_TRACING_ENABLED=true` in `.env` alongside the Langfuse project credentials, then start or restart TeachMe. Open **Tracing → Observations** in the Langfuse project and find `teachme-study-turn`. Its child observations show the steps the workflow actually ran, such as supervisor routing, query rewriting, retrieval, and answer generation.
 
-For a grounded example, ask “How do I differentiate x^3?” with all subjects selected. Then try it in a new chat scoped to an unrelated Biology chapter. Compare the retrieval count, whether the search widened, and the answer verification outcome. The trace records control-flow labels, counts, elapsed time, model names, and token usage. Student messages, prompts, retrieved text, answers, credentials, and exception messages stay out of the exported observations.
+For a grounded example, ask “How do I differentiate x^3?” with all subjects selected. Then try it in a new chat scoped to an unrelated Biology chapter. Compare the retrieval count, whether the search widened, and the answer verification outcome. TeachMe's observation fields contain control-flow labels, counts, elapsed time, model names, and token usage. Langfuse can add SDK metadata such as a project identifier. Hide the Metadata column when sharing a screenshot of the project.
 
 The web tutor uses the selected syllabus subject and chapter as hints when it asks the model to rewrite a query. If the first answer is unsupported, it searches once more within the same scope with a wider passage limit and includes the selected chapter’s starter notes when available. It combines new evidence with the original passages. If the retry finds the same evidence, TeachMe keeps the insufficient-evidence result. Successful earlier answers supply follow-up context, with the latest relevant turn taking precedence. The answer still needs a verified citation.
 
@@ -110,11 +143,15 @@ FAISS uses inner product on normalized vectors for cosine similarity. Keep `inde
 
 For a quick manual chat check, start the student app and try the [10 smoke-test questions](../tests/chat-smoke-questions.txt). They use the bundled notes. [Current verification results](../tests/current-verification.md)
 
+Run the suite with the OpenAI provider selected for its existing model mocks. The vLLM tests use their own controlled responses.
+
 ```powershell
+$env:TEACHME_LLM_PROVIDER = "openai"
 & $python -m unittest discover -s tests -v
 $env:TEACHME_TEST_POSTGRES = "1"
 & $python -m unittest discover -s tests -v
 Remove-Item Env:\TEACHME_TEST_POSTGRES
+Remove-Item Env:\TEACHME_LLM_PROVIDER
 & $python -m evals.run --mode rank-only --profile hybrid --no-rewrite --all --output .\output\evals\clean-hybrid
 ```
 
@@ -122,18 +159,21 @@ The PostgreSQL tests remove their own chat, quiz, and checkpoint records. The ra
 
 ## Stop local services
 
-Press **Ctrl+C** in each terminal running a TeachMe Uvicorn server. To identify a background server, check the listener and its command line.
+Press **Ctrl+C** in the terminal running the TeachMe launcher, or in each terminal running an app or MCP Inspector separately. To identify a background server, check the listener and its command line.
 
 ```powershell
-Get-NetTCPConnection -LocalPort 8000,8001 -State Listen -ErrorAction SilentlyContinue |
+Get-NetTCPConnection -LocalPort 6274,6275,6278,8000,8001,8002,55432 -State Listen -ErrorAction SilentlyContinue |
     Select-Object LocalPort, OwningProcess
 Get-CimInstance Win32_Process -Filter "ProcessId = <PID>" |
     Select-Object ProcessId, ParentProcessId, CommandLine
 ```
 
-For a confirmed background TeachMe listener, use `taskkill /PID <PID> /T /F`. Then stop PostgreSQL while preserving its data.
+For a confirmed background TeachMe app or MCP Inspector listener, use `taskkill /PID <PID> /T /F`. Stop the vLLM container if you started it, and stop PostgreSQL to release its port while preserving its data.
 
 ```powershell
+docker stop teachme-vllm
 docker compose stop postgres
-docker compose ps -a
+docker ps --filter name=teachme
 ```
+
+Langfuse Cloud needs no local shutdown.

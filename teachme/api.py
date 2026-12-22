@@ -39,6 +39,7 @@ from teachme.exam_papers import (
     mark_exam,
     resume_exam,
 )
+from teachme.local_model import LocalModelError
 from teachme.materials import DocumentCollection, list_document_collections
 from teachme.mcp_client import mcp_retrieval_lifespan
 from teachme.quiz_store import QuizAlreadyMarked, QuizNotFound
@@ -183,6 +184,8 @@ def study_response(operation: Callable[[], Result]) -> Result:
         raise HTTPException(409, "This quiz has already been marked. Start a new quiz.") from error
     except (StudyVerificationError, ExamVerificationError) as error:
         raise HTTPException(502, str(error)) from error
+    except LocalModelError as error:
+        raise HTTPException(503, str(error)) from error
     except OpenAIError as error:
         if isinstance(error, APIStatusError) and error.status_code == 429:
             retry_after = error.response.headers.get("retry-after", "")

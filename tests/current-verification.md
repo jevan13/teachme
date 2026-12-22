@@ -1,8 +1,26 @@
-# TeachMe verification after the corpus and test-file updates
+# TeachMe verification
+
+## vLLM and follow-up checks
+
+| Check | Observed result |
+| --- | --- |
+| Regression suite | **87 tests passed** with PostgreSQL and MCP integration enabled. This includes regression checks for giving a hint without the answer and keeping a new comparison separate from the preceding topic. |
+| Model serving | vLLM 0.11.2 served Qwen2.5-1.5B-Instruct on the RTX 4060. A direct velocity question returned **5 m/s east**. |
+| Provider switch | Both Qwen and OpenAI answered why molten sodium chloride conducts electricity and cited K324 03. |
+| Differentiation follow-ups | After asking for the derivative of x³, the user could ask “what about 3x²?” and “what about x⁴?” The replies gave **6x** and **4x³**, with K341 C1 citations. |
+| Reaction rate and yield | Qwen explained that calcium carbonate powder reacted faster because of its larger exposed surface area. With either the reaction-rates chapter selected or all subjects open, the follow-up correctly reported the **same final amount of carbon dioxide** after both equal samples reacted completely with excess acid. The tutor widened retrieval when the first citation check failed and cited K324 10 in the verified reply. |
+| Dataset validation | The validator checked **1,000 questions across 74 chapters** after the reaction-rates passage was added. |
+| Hybrid retrieval | The rank-only rerun found the labelled evidence in the top three for **868/1,000** cases and in the top five for **943/1,000** cases. |
+| First-time setup | The corpus command indexed **246 passages across 74 chapters** in a fresh database. The student API listed all five subjects, returned a cited formula, and reopened a generated paper. The admin API enforced authentication. |
+| README | All eight images and internal links resolved, and all three Mermaid diagrams rendered. Four paper previews fit in one row at both tested widths. The Langfuse screenshot uses an opaque mask over Metadata. |
+
+Earlier Qwen checks passed the xylem-to-phloem follow-up and a switch from Biology to Maths. The same sample found a wrong answer on a successive-percentage follow-up and a decline on a changed-time Physics follow-up. The checks above verify selected cases and the provider switch.
+
+## Corpus baseline
 
 The checks used the local PostgreSQL database `teachme_clean`, with 245 original passages across 74 chapters. The OpenAI checks used the configured TeachMe model. Each prompt in [the chat smoke test](chat-smoke-questions.txt) ran in a separate web API conversation with both filters left open.
 
-## Results
+### Results
 
 | Feature | Verified result |
 | --- | --- |
@@ -20,14 +38,14 @@ The checks used the local PostgreSQL database `teachme_clean`, with 245 original
 | Optional FAISS walkthrough | PDF extraction, chunking, embeddings, index build and search all ran with the temporary PDF. Page 2 ranked first. PostgreSQL migration worked twice without duplicating chunks. |
 | Retrieval CLI | The chapter command found all 20 Physics chapters. Semantic search, keyword search, and hybrid search with cross-encoder reranking each returned only Kinematics passages when filtered to chapter 02. |
 | Automated evaluation | The hybrid run found the labelled excerpt in **868/1,000** top-three results and **943/1,000** top-five results. A five-question live sample scored **1.000** faithfulness, **0.764** answer relevancy, **0.900** context precision, and **1.000** context recall using the pipeline’s graders. |
-| Langfuse telemetry | The local exporter captured the supervisor, query rewriting, retrieval, answer verification and OpenAI generation spans. The generation span recorded token usage, and the exported attributes did not contain the test question or answer. Langfuse accepted the configured credentials, but its observation API denied the read, so dashboard visibility remains unverified. |
+| Langfuse telemetry | The local exporter captured the supervisor, query rewriting, retrieval, answer verification and OpenAI generation spans. The generation span recorded token usage, and the exported attributes did not contain the test question or answer. The observation API denied read access during this baseline. |
 
-## Developer guide
+### Developer guide
 
 The old 15-question benchmark required labelled excerpts from third-party notes. It stopped at the missing surds excerpt on the clean database. The [developer guide](../docs/development.md#run-tests-and-the-benchmark) now runs the benchmark for the bundled notes, which completed all 1,000 cases.
 
 The PDF and FAISS checks used a PDF created temporarily for this run. Test conversations, quizzes, exam records, imports, and uploaded files were removed after the checks. The 10-question text file is the only sample needed for the regular chat smoke test.
 
-## Pre-commit checks
+### Baseline release checks
 
 All 76 tests passed again with PostgreSQL and MCP enabled. The dataset validator confirmed 1,000 unique questions across 74 chapters. Python compilation and JavaScript syntax checks passed. All three Mermaid diagrams rendered to SVG, and the four README screenshots and documentation links resolved.
