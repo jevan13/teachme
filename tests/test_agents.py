@@ -18,18 +18,15 @@ from teachme.study_models import (
     MarkRequest,
     QuizDraft,
     QuizVerification,
-    RouteDecision,
     StoredQuiz,
     TutorRequest,
     VerificationDecision,
 )
 from teachme.study_workflow import (
     StudyVerificationError,
-    classify_request,
     examiner,
     marker,
     run_study,
-    supervise,
     tutor,
     verify_marks,
     verify_quiz,
@@ -72,33 +69,6 @@ def proposed_marks() -> MarkDraft:
 
 
 class IndividualAgentTests(TestCase):
-    def test_supervisor_dispatches_each_action(self) -> None:
-        requests = [
-            AutoStudyRequest(action="auto", question="Quiz me on catalysts"),
-            TutorRequest(action="ask", question="What does a catalyst do?"),
-            ExamRequest(action="start_quiz", topic="catalysts"),
-            MarkRequest(action="submit_answer", quiz_id=uuid4(), submission=SUBMISSION),
-        ]
-        for request in requests:
-            with self.subTest(action=request.action):
-                self.assertEqual(supervise({"request": request}), request.action)
-
-    def test_supervisor_routes_a_follow_up_using_history(self) -> None:
-        question = "What does a catalyst do?"
-        request = AutoStudyRequest(
-            action="auto", question="Test me on what we just covered",
-            collection="sec-2027-chemistry", chapter="10",
-            history=[{"question": question, "answer": TEXT}],
-        )
-        with patch("teachme.study_workflow.model_step", return_value=RouteDecision(
-            intent="start_quiz", topic="catalysts",
-        )) as classify:
-            result = classify_request({"request": request})
-        self.assertIsInstance(result["request"], ExamRequest)
-        routed = result["request"]
-        self.assertEqual((routed.topic, routed.collection, routed.chapter), ("catalysts", request.collection, "10"))
-        self.assertEqual(classify.call_args.args[2]["history"], [{"question": question, "answer": TEXT}])
-
     def test_tutor_passes_the_quiz_question_to_hint_generation(self) -> None:
         quiz_id = uuid4()
         request = TutorRequest(action="ask", question="Give me a hint", quiz_id=quiz_id)

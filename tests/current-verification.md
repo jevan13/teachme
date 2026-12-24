@@ -2,11 +2,13 @@
 
 ## vLLM and follow-up checks
 
+See the [provider comparison](provider-comparison.md) for the paired Qwen and OpenAI prompts, scores, latency, GPU memory, and Langfuse verification status.
+
 | Check | Observed result |
 | --- | --- |
-| Regression suite | **87 tests passed** with PostgreSQL and MCP integration enabled. This includes regression checks for giving a hint without the answer and keeping a new comparison separate from the preceding topic. |
+| Regression suite | **83 tests passed with none skipped** after four overlapping tests were removed. The suite ran with PostgreSQL and MCP integration enabled. Coverage includes giving a hint without the answer and keeping a new comparison separate from the preceding topic. |
 | Model serving | vLLM 0.11.2 served Qwen2.5-1.5B-Instruct on the RTX 4060. A direct velocity question returned **5 m/s east**. |
-| Provider switch | Both Qwen and OpenAI answered why molten sodium chloride conducts electricity and cited K324 03. |
+| Earlier provider smoke test | Both Qwen and OpenAI answered why molten sodium chloride conducts electricity and cited K324 03. Qwen declined the same warm-up in the later provider comparison. |
 | Differentiation follow-ups | After asking for the derivative of x³, the user could ask “what about 3x²?” and “what about x⁴?” The replies gave **6x** and **4x³**, with K341 C1 citations. |
 | Reaction rate and yield | Qwen explained that calcium carbonate powder reacted faster because of its larger exposed surface area. With either the reaction-rates chapter selected or all subjects open, the follow-up correctly reported the **same final amount of carbon dioxide** after both equal samples reacted completely with excess acid. The tutor widened retrieval when the first citation check failed and cited K324 10 in the verified reply. |
 | Dataset validation | The validator checked **1,000 questions across 74 chapters** after the reaction-rates passage was added. |
