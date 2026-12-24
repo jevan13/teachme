@@ -161,6 +161,8 @@ The PostgreSQL tests remove their own chat, quiz, and checkpoint records. The ra
 
 Press **Ctrl+C** in the terminal running the TeachMe launcher, or in each terminal running an app or MCP Inspector separately. To identify a background server, check the listener and its command line.
 
+The launcher starts PostgreSQL and the existing `teachme-vllm` container by default. Use `-SkipVllm` for an OpenAI-only session. On normal exit, Ctrl+C, or a startup error, its cleanup stops containers that were stopped before launch and leaves previously running containers alone. Keep the terminal open for the session. Force-closing the terminal or terminating PowerShell can prevent cleanup, so check `docker ps` afterwards.
+
 ```powershell
 Get-NetTCPConnection -LocalPort 6274,6275,6278,8000,8001,8002,55432 -State Listen -ErrorAction SilentlyContinue |
     Select-Object LocalPort, OwningProcess

@@ -1,5 +1,17 @@
 # TeachMe verification
 
+## Study notebook UI and launcher commit checks
+
+- All 83 regression tests passed with PostgreSQL and MCP integration enabled, with no skips. The run used `TEACHME_LLM_PROVIDER=openai`, matching the documented test setup. Model calls were mocked.
+- The launcher parsed successfully. Four simulated readiness cases passed for a ready vLLM service, model-loading retries, container exit, and startup timeout.
+- All three frontend JavaScript files passed syntax checks. Git whitespace checks passed.
+- Desktop and mobile browser checks during the redesign covered example prompts, four cited chat answers, four paper previews, and draft recovery for multiple-choice and written answers.
+- The refreshed student screenshots and 20-second recording replay sample responses in the real frontend. They are presentation checks, and do not establish live model quality.
+- All local documentation file targets resolved. Existing Mermaid diagrams were unchanged by the redesign.
+- The credential pattern scan found no matches among 103 commit-candidate files. The local `.env` remains ignored. New media contain only the sample study content.
+
+The first test attempt inherited the local vLLM provider and failed because the model server had been stopped for cleanup. The explicit test-provider rerun passed. The earlier claim that the Python interpreter was missing came from sandbox access restrictions. The installed interpreter worked for this run.
+
 ## vLLM and follow-up checks
 
 See the [provider comparison](provider-comparison.md) for the paired Qwen and OpenAI prompts, scores, latency, GPU memory, and Langfuse verification status.

@@ -2,9 +2,15 @@
 
 TeachMe is a study assistant for Singapore’s SEC G3 examinations. Students can ask questions with source citations, practise a topic, and take and mark practice papers in A Math, E Math, Physics, Chemistry, or Biology.
 
+[![TeachMe demo showing two cited answers and a Physics Paper 1 question](docs/images/teachme-demo.gif)](docs/images/teachme-demo.mp4)
+
+[Watch the 20-second demo (MP4)](docs/images/teachme-demo.mp4) · The demo and student screenshots replay sample responses in the TeachMe interface.
+
 [Run locally](#run-locally) · [Tutor models](#choose-a-tutor-model) · [MCP tools](#mcp-tools) · [Langfuse tracing](#langfuse-tracing) · [Test results](tests/current-verification.md) · [Evaluation](#testing-and-evaluation)
 
 ## App preview
+
+The study notebook layout includes editable example prompts, subject and chapter filters, highlighted citations, and a separate exam workspace. Animations follow your device’s reduced motion preference.
 
 ### Chat
 
@@ -114,17 +120,24 @@ TeachMe uses one ignored `.env` file. The setup command fills in missing admin a
 
 ### Start the apps
 
-```powershell
-.\start-teachme.ps1
-```
+Start Docker Desktop, then choose the command that matches your tutor provider in `.env`.
+
+| Tutor provider | Setting in `.env` | Launch command |
+| --- | --- | --- |
+| OpenAI | `TEACHME_LLM_PROVIDER=openai` | `.\start-teachme.ps1 -SkipVllm` |
+| Local Qwen | `TEACHME_LLM_PROVIDER=vllm` | `.\start-teachme.ps1` |
 
 Open [Chat](http://127.0.0.1:8000/), [Exams](http://127.0.0.1:8000/exams), or [Admin](http://127.0.0.1:8001/docs). The terminal prints the authenticated MCP Inspector link. Press **Ctrl+C** to stop the launcher. [Developer guide and separate launch commands](docs/development.md)
+
+The launcher starts PostgreSQL and, unless skipped, the existing `teachme-vllm` container. It waits for readiness before launching the apps. Model loading can take several minutes. Use `-VllmStartupTimeoutSeconds 900` for a longer wait.
+
+On exit or startup failure, the launcher stops containers that it started. Containers already running before launch stay running. Container images, database volumes, and downloaded models are preserved.
 
 ### Choose a tutor model
 
 Set `TEACHME_LLM_PROVIDER=openai` in `.env` for the cloud tutor or `TEACHME_LLM_PROVIDER=vllm` for Qwen served on your GPU. OpenAI is the default when the setting is absent. The switch applies to tutor answers, model-based chat routing, and query rewriting. AI quizzes, chapter exams, and AI marking use OpenAI.
 
-To use an existing local model container, run `docker start teachme-vllm` before starting TeachMe. The inference service uses port 8002. [First-time setup and smoke test](docs/development.md#run-the-tutor-on-vllm)
+The launcher starts the existing local model container automatically. The inference service uses port 8002. Create the container once using the [first-time setup and smoke test](docs/development.md#run-the-tutor-on-vllm).
 
 ## Langfuse tracing
 
@@ -154,7 +167,7 @@ This TeachMe run shows study turns and exam tool calls alongside their status an
 - **1,000 ground-truth questions** cover all 74 chapters in the bundled corpus, with 200 questions per subject. Each item includes an expected answer, required details, difficulty and a traceable evidence excerpt. [Dataset and validation command](evals/README.md)
 - **Resumable automated evaluation** measures faithfulness, answer relevancy, context precision, and context recall over the same questions. Reports show overall and per-chapter results with supporting judge verdicts. [Evaluation commands](evals/README.md#run-the-evaluation)
 - **Hybrid retrieval** found the labelled excerpt in the top five for 943 of 1,000 questions in the latest bundled-corpus run. [Verification results](tests/current-verification.md) · [Evaluation experiments](evals/evaluation-report.md)
-- **83 automated tests passed** with PostgreSQL and MCP integration enabled. [Verification results](tests/current-verification.md) · [Chat smoke test](tests/chat-smoke-questions.txt)
+- **Recorded regression baseline** includes 83 passing tests with PostgreSQL and MCP integration enabled. [Verification results](tests/current-verification.md) · [Chat smoke test](tests/chat-smoke-questions.txt)
 - **OpenAI and local Qwen** were tested on the same 10 prompts, including two follow-ups and one unanswerable question. OpenAI scored **10/10** at **1.65 s** median response time. Qwen scored **6/10** at **2.76 s** and peaked at **6,785 MiB** of device-wide VRAM use on the RTX 4060. [Prompts, citations, and measured results](tests/provider-comparison.md)
 
 Run the full regression suite with PostgreSQL and MCP integration enabled.

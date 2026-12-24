@@ -1,5 +1,10 @@
 [CmdletBinding()]
-param([switch]$NoBrowser)
+param(
+    [switch]$NoBrowser,
+    [switch]$SkipVllm,
+    [ValidateRange(10, 1800)]
+    [int]$VllmStartupTimeoutSeconds = 600
+)
 
 $ErrorActionPreference = 'Stop'
 $python = Join-Path $PSScriptRoot '.venv\Scripts\python.exe'
@@ -24,8 +29,29 @@ function Wait-ForApp($Name, $Process, $Url, $ErrorLog) {
     throw "$Name did not start. See $ErrorLog."
 }
 
+function Wait-ForVllm {
+    $ProgressPreference = 'SilentlyContinue'
+    $deadline = (Get-Date).AddSeconds($VllmStartupTimeoutSeconds)
+    Write-Host 'Waiting for vLLM to load its model on port 8002...'
+    do {
+        $state = & $docker inspect --format '{{.State.Running}}' teachme-vllm
+        if ($LASTEXITCODE -ne 0 -or $state -ne 'true') {
+            throw 'vLLM stopped during startup. Check docker logs teachme-vllm.'
+        }
+        try {
+            $response = Invoke-WebRequest -Uri 'http://127.0.0.1:8002/health' -UseBasicParsing -TimeoutSec 3
+            if ($response.StatusCode -eq 200) { return }
+        } catch {
+            Start-Sleep -Seconds 2
+        }
+    } while ((Get-Date) -lt $deadline)
+    throw 'vLLM did not become ready. Check docker logs teachme-vllm, or increase -VllmStartupTimeoutSeconds.'
+}
+
 $processes = @()
 $startedPostgres = $false
+$startedVllm = $false
+$compose = @('compose')
 $inspectorEnvironment = @{
     HOST = '127.0.0.1'
     CLIENT_PORT = '6274'
@@ -45,12 +71,29 @@ try {
     & $python -m teachme.config
     if ($LASTEXITCODE -ne 0) { throw 'Could not set up .env.' }
 
-    $compose = @('compose')
+    & $docker info --format '{{.ServerVersion}}' | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw 'Start Docker Desktop and wait for its engine before launching TeachMe.' }
+    if (-not $SkipVllm) {
+        $vllmRunning = & $docker inspect --format '{{.State.Running}}' teachme-vllm
+        if ($LASTEXITCODE -ne 0) {
+            throw 'Create the teachme-vllm container using docs/development.md, or use -SkipVllm for OpenAI.'
+        }
+    }
     $running = & $docker @compose ps -q --status running postgres
     if ($LASTEXITCODE -ne 0) { throw 'Docker Compose is unavailable. Check that Docker Desktop is running.' }
     $startedPostgres = -not [bool]$running
     & $docker @compose up -d --wait postgres
     if ($LASTEXITCODE -ne 0) { throw 'PostgreSQL did not start.' }
+
+    if (-not $SkipVllm) {
+        $startedVllm = $vllmRunning -ne 'true'
+        if ($startedVllm) {
+            & $docker start teachme-vllm | Out-Null
+            if ($LASTEXITCODE -ne 0) { throw 'vLLM did not start. Check Docker GPU support.' }
+        }
+        Wait-ForVllm
+        Write-Host 'vLLM ready  http://127.0.0.1:8002'
+    }
 
     $logs = Join-Path $PSScriptRoot 'output\launcher'
     New-Item -ItemType Directory -Path $logs -Force | Out-Null
@@ -93,8 +136,19 @@ try {
             & taskkill.exe /PID $process.Id /T /F | Out-Null
         }
     }
-    if ($startedPostgres) {
-        & $docker @compose stop postgres
+    try {
+        if ($startedVllm) {
+            & $docker stop teachme-vllm
+            if ($LASTEXITCODE -ne 0) { Write-Warning 'Could not stop vLLM. Run docker stop teachme-vllm.' }
+        }
+    } finally {
+        try {
+            if ($startedPostgres) {
+                & $docker @compose stop postgres
+                if ($LASTEXITCODE -ne 0) { Write-Warning 'Could not stop PostgreSQL. Run docker compose stop postgres.' }
+            }
+        } finally {
+            Pop-Location
+        }
     }
-    Pop-Location
 }
