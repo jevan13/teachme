@@ -48,6 +48,7 @@ function controlState() {
   askButton.disabled = loading || asking || restoreFailed || collections.length === 0 || !questionInput.value.trim();
   questionInput.placeholder = awaitingQuizTopic ? "Enter a test topic" : defaultPlaceholder;
   uploadButton.disabled = uploading;
+  askForm.setAttribute("aria-busy", String(asking));
   clearButton.hidden = !conversationId;
   clearButton.disabled = loading || asking;
 }
@@ -107,7 +108,10 @@ function showAnswer(question, result) {
     entry.append(citations);
   }
   conversation.append(entry);
-  conversation.scrollTop = conversation.scrollHeight;
+  // Measure after the composer returns to its normal height.
+  requestAnimationFrame(() => {
+    conversation.scrollTop = conversation.scrollHeight;
+  });
 }
 
 function showExchange(message, result) {
@@ -142,6 +146,15 @@ async function restoreConversation() {
     questionInput.value = pendingMessage.question;
     status(askStatus, "A reply was interrupted. Send the saved message to resume it, or enter a new question.");
   }
+}
+
+for (const example of document.querySelectorAll(".composer-example button")) {
+  example.addEventListener("click", () => {
+    if (asking) return;
+    questionInput.value = example.textContent;
+    controlState();
+    questionInput.focus();
+  });
 }
 
 collectionSelect.addEventListener("change", showChapters);
@@ -211,7 +224,7 @@ fileInput.addEventListener("change", async () => {
   status(uploadStatus, "Uploading the PDF...");
   try {
     const result = await request("/documents", { method: "POST", body });
-    status(uploadStatus, "Saved " + result.filename + " to uploads/.");
+    status(uploadStatus, result.filename + " uploaded. An admin must review and index it before you can search it.");
   } catch (error) {
     status(uploadStatus, error.message, true);
   } finally {
