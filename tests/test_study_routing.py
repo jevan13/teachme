@@ -92,6 +92,7 @@ class AutoStudyRoutingTests(TestCase):
         self.assertFalse(answer.call_args.kwargs["hint_only"])
 
     def test_contextual_quiz_passes_history_to_classifier(self) -> None:
+        history = [{"question": "Explain average velocity", "answer": "Use displacement and time."}]
         with (
             patch("teachme.study_workflow.model_step", return_value=RouteDecision(
                 intent="start_quiz", topic="average velocity",
@@ -107,11 +108,14 @@ class AutoStudyRoutingTests(TestCase):
             }]
             result = run_study(AutoStudyRequest(
                 action="auto", question="Can you test me on what we just covered?",
-                history=[{"question": "Explain average velocity", "answer": "Use displacement and time."}],
+                collection="sec-2027-physics", chapter="02", history=history,
             ))
         self.assertIsInstance(result, QuizResult)
         self.assertEqual(model.call_args.args[0], RouteDecision)
+        self.assertEqual(model.call_args.args[2]["history"], history)
+        request = retriever.call_args.args[0]
         self.assertEqual(
-            model.call_args.args[2]["history"][0]["question"], "Explain average velocity",
+            (request.topic, request.collection, request.chapter),
+            ("average velocity", "sec-2027-physics", "02"),
         )
 

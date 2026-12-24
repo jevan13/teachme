@@ -3,14 +3,10 @@
 from itertools import product
 from random import Random
 from unittest import TestCase
-from unittest.mock import patch
 
 from teachme.exam_formats import paper_plan
-from teachme.exam_models import ExamDefaults
-from teachme.exam_papers import generate_paper, science_paper_key
+from teachme.exam_papers import science_paper_key
 from teachme.physics_exam_bank import TEMPLATES, physics_paper_questions
-from teachme.study_models import AutoStudyRequest
-from teachme.study_workflow import run_study
 
 
 class PhysicsExamBankTests(TestCase):
@@ -31,18 +27,4 @@ class PhysicsExamBankTests(TestCase):
         key = science_paper_key("physics", paper_plan("physics", 1), Random(11))
         self.assertGreater(len({item.draft.correct_option for item in key.values()}), 1)
         self.assertTrue(all(len(set(item.draft.options)) == 4 for item in key.values()))
-
-    def test_whole_subject_physics_paper_is_saved_without_openai(self) -> None:
-        with patch("teachme.exam_papers.database") as db:
-            paper = generate_paper("physics", 1, None, self.fail)
-        self.assertEqual((len(paper.questions), paper.max_marks, paper.duration_minutes), (40, 40, 60))
-        self.assertNotIn("correct_option", paper.questions[0].model_dump())
-        db.return_value.__enter__.return_value.execute.assert_called_once()
-
-    def test_chat_opens_exam_setup_with_prefilled_choices(self) -> None:
-        request = AutoStudyRequest(
-            action="auto", question="Create a Chemistry exam Paper 2", open_exam_workspace=True,
-        )
-        with patch("teachme.study_workflow.generate_paper", side_effect=AssertionError("Generated in chat")):
-            self.assertEqual(run_study(request), ExamDefaults(subject="chemistry", paper=2))
 

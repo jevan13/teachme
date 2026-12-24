@@ -21,6 +21,9 @@ class LocalExamTests(TestCase):
                     plan = paper_plan(subject, paper_number)
                     execute = db.return_value.__enter__.return_value.execute
                     paper = generate_paper(subject, paper_number, None, self.fail)
+                    execute.assert_called_once()
+                    self.assertEqual(len(paper.questions), len(plan.slots))
+                    self.assertEqual(paper.duration_minutes, plan.duration_minutes)
                     saved = SavedExam.model_validate(execute.call_args.args[1][1].obj)
                     answers = {}
                     for question in paper.questions:

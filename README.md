@@ -2,7 +2,7 @@
 
 TeachMe is a study assistant for Singapore’s SEC G3 examinations. Students can ask questions with source citations, practise a topic, and take and mark practice papers in A Math, E Math, Physics, Chemistry, or Biology.
 
-[Run locally](#run-locally) · [Tutor models](#choose-a-tutor-model) · [MCP tools](#mcp-tools) · [Langfuse tracing](#langfuse-tracing) · [Evaluation](#testing-and-evaluation)
+[Run locally](#run-locally) · [Tutor models](#choose-a-tutor-model) · [MCP tools](#mcp-tools) · [Langfuse tracing](#langfuse-tracing) · [Test results](tests/current-verification.md) · [Evaluation](#testing-and-evaluation)
 
 ## App preview
 
@@ -141,6 +141,8 @@ Send a message in Chat, then open **Tracing → Observations** in Langfuse and s
 
 TeachMe records timings, passage counts, and outcome labels. For model calls, it also records the model name and token usage so Langfuse can estimate cost when pricing is available. TeachMe omits student messages, prompts, retrieved text, and answers from its observation fields. [Walk through a retrieval retry](docs/development.md#inspect-a-study-turn-in-langfuse)
 
+The provider comparison verified model name, token counts, and duration in a live vLLM generation exported by the SDK. Dashboard verification is still pending. [Langfuse check](tests/provider-comparison.md#langfuse-generation)
+
 ### Observations preview
 
 This TeachMe run shows study turns and exam tool calls alongside their status and latency. The Metadata column is masked.
@@ -152,10 +154,16 @@ This TeachMe run shows study turns and exam tool calls alongside their status an
 - **1,000 ground-truth questions** cover all 74 chapters in the bundled corpus, with 200 questions per subject. Each item includes an expected answer, required details, difficulty and a traceable evidence excerpt. [Dataset and validation command](evals/README.md)
 - **Resumable automated evaluation** measures faithfulness, answer relevancy, context precision, and context recall over the same questions. Reports show overall and per-chapter results with supporting judge verdicts. [Evaluation commands](evals/README.md#run-the-evaluation)
 - **Hybrid retrieval** found the labelled excerpt in the top five for 943 of 1,000 questions in the latest bundled-corpus run. [Verification results](tests/current-verification.md) · [Evaluation experiments](evals/evaluation-report.md)
-- **87 automated tests passed** with PostgreSQL and MCP integration enabled. The live Qwen checks covered differentiation follow-ups and the difference between reaction rate and final gas yield. [Verification results](tests/current-verification.md) · [Chat smoke test](tests/chat-smoke-questions.txt)
+- **83 automated tests passed** with PostgreSQL and MCP integration enabled. [Verification results](tests/current-verification.md) · [Chat smoke test](tests/chat-smoke-questions.txt)
+- **OpenAI and local Qwen** were tested on the same 10 prompts, including two follow-ups and one unanswerable question. OpenAI scored **10/10** at **1.65 s** median response time. Qwen scored **6/10** at **2.76 s** and peaked at **6,785 MiB** of device-wide VRAM use on the RTX 4060. [Prompts, citations, and measured results](tests/provider-comparison.md)
+
+Run the full regression suite with PostgreSQL and MCP integration enabled.
 
 ```powershell
+docker compose up -d --wait postgres
 $env:TEACHME_LLM_PROVIDER = "openai"
+$env:TEACHME_TEST_POSTGRES = "1"
 .\.venv\Scripts\python.exe -m unittest discover -s tests -v
+Remove-Item Env:\TEACHME_TEST_POSTGRES
 Remove-Item Env:\TEACHME_LLM_PROVIDER
 ```
